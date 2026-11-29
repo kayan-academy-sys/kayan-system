@@ -46,7 +46,7 @@ router.post('/', requireCap('orders.create'), async (req, res) => {
     const result = await tx(async (c) => {
       let customerId, leadRow = null;
       if (lead_id) {
-        leadRow = (await c.query('SELECT l.*, cu.id AS cid FROM leads l JOIN customers cu ON cu.id=l.customer_id WHERE l.id=$1', [lead_id])).rows[0];
+        leadRow = (await c.query('SELECT l.*, cu.id AS cid FROM leads l JOIN customers cu ON cu.id=l.customer_id WHERE l.id=$1 FOR UPDATE OF l', [lead_id])).rows[0];
         if (!leadRow) throw Object.assign(new Error('الفرصة غير موجودة.'), { status: 404 });
         if (!can(req.user.roles,'leads.view.all') && leadRow.assigned_to !== req.user.id) throw Object.assign(new Error('العميل يخص موظف مبيعات آخر.'),{status:403});
         customerId = leadRow.customer_id;
@@ -87,6 +87,13 @@ router.post('/', requireCap('orders.create'), async (req, res) => {
         }
       }
 
+      // منع الحجز المكرر لنفس الفرصة والمنتج (الصف مقفول أعلاه فلا يمر حجزان متزامنان)
+      if (leadRow) {
+        const dupBooking = await c.query(
+          `SELECT id FROM sales_orders WHERE lead_id=$1 AND status<>'cancelled' AND kind=$2 AND course_id IS NOT DISTINCT FROM $3 AND package_id IS NOT DISTINCT FROM $4 LIMIT 1`,
+          [leadRow.id, kind === 'package' ? 'package' : 'course', orderCourseId, orderPackageId]);
+        if (dupBooking.rowCount) throw Object.assign(new Error('يوجد حجز نشط لنفس الفرصة ونفس المنتج (#' + dupBooking.rows[0].id + ').'), { status: 409 });
+      }
       const order = await c.query(`INSERT INTO sales_orders (customer_id, lead_id, kind, course_id, package_id, total_price, offer_type, payment_type, sales_user_id, status)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'approved') RETURNING id`,
         [customerId, lead_id || null, kind === 'package' ? 'package' : 'course', orderCourseId, orderPackageId, total,
