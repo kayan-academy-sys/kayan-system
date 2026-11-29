@@ -1,0 +1,76 @@
+name: kayan-weekly-backup
+on:
+  schedule:
+    - cron: '0 2 * * 0'   # كل أحد 02:00 UTC
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - name: Run pg_dump and encrypt
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          ./scripts/backup.sh
+          F=$(ls -t backups/kayan-*.dump | head -1)
+          echo "$BACKUP_PASSPHRASE" | gpg --batch --yes --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 "$F"
+          rm "$F"   # نحتفظ بالنسخة المشفرة فقط — لا تُرفع نسخة مكشوفة أبدًا
+          ls -lh backups/
+      - name: Upload encrypted backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kayan-backup-${{ github.run_id }}
+          path: backups/kayan-*.dump.gpg
+          retention-days: 30
+      - name: Log success to backup_log
+        continue-on-error: true   # فشل التسجيل لا يعني فشل النسخة
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          F=$(ls -t backups/kayan-*.dump.gpg | head -1)
+          SZ=$(stat -c%s "$F")
+          psql "$DATABASE_URL" -c \
+            "INSERT INTO backup_log(file_name, byte_size, restore_test) VALUES ('$F', $SZ, false);"
+
+  restore-test:
+    runs-on: ubuntu-latest
+    needs: backup
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: kayan_restore
+        ports: ['5433:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: kayan-backup-${{ github.run_id }}
+          path: backups/
+      - name: Decrypt and restore into scratch Postgres, then count rows
+        env:
+          RESTORE_URL: postgres://postgres:test@localhost:5433/kayan_restore
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          F=$(ls -t backups/kayan-*.dump.gpg | head -1)
+          echo "$BACKUP_PASSPHRASE" | gpg --batch --yes --passphrase-fd 0 \
+            --decrypt --output "${F%.gpg}" "$F"
+          pg_restore -d "$RESTORE_URL" --no-owner --if-exists --clean "${F%.gpg}"
+          psql "$RESTORE_URL" -c "SELECT count(*) FROM users;"
+      - name: Mark restore_test=true in backup_log
+        continue-on-error: true
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          psql "$DATABASE_URL" -c \
+            "UPDATE backup_log SET restore_test=true WHERE id=(SELECT max(id) FROM backup_log);"

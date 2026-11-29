@@ -1,0 +1,21 @@
+name: keepalive
+on:
+  schedule:
+    - cron: '0 3 * * 0'   # كل أحد 03:00 UTC — commit أسبوعي يمنع تعطيل Actions بعد 60 يومًا
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Touch heartbeat file
+        run: |
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/heartbeat.txt
+          git config user.name "kayan-keepalive"
+          git config user.email "keepalive@kayan.local"
+          git add .github/heartbeat.txt
+          git diff --cached --quiet || git commit -m "chore: weekly heartbeat [skip ci]"
+          git push
