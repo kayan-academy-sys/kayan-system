@@ -8,11 +8,16 @@ async function loadUser(req, res, next) {
   req.user = null;
   const uid = req.session && req.session.userId;
   if (uid) {
-    const { rows } = await q('SELECT id, name, email, role, extra_roles, active FROM users WHERE id=$1', [uid]);
-    if (rows.length && rows[0].active) {
-      req.user = rows[0];
+    const { rows } = await q('SELECT id, name, email, role, extra_roles, active, session_version FROM users WHERE id=$1', [uid]);
+    // إبطال الجلسات: زيادة session_version في قاعدة البيانات تُبطل كل الجلسات القديمة فورًا.
+    // تسامح انتقالي: الجلسات الصادرة قبل هذه الميزة (بلا sessionVersion) تُقبل مرة وتُضبط.
+    const u = rows[0];
+    const versionOk = u && (req.session.sessionVersion == null || u.session_version === req.session.sessionVersion);
+    if (u && u.active && versionOk) {
+      if (req.session.sessionVersion == null) req.session.sessionVersion = u.session_version;
+      req.user = u;
       req.user.roles=rolesOf(req.user);
-      res.locals.user = rows[0];
+      res.locals.user = u;
       res.locals.can = (cap) => can(req.user.roles, cap);
     } else {
       req.session = {};

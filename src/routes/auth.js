@@ -20,6 +20,7 @@ router.post('/login', loginRateLimit, async (req, res) => {
     return res.status(401).render('login', { title: 'تسجيل الدخول', error: 'بيانات الدخول غير صحيحة.', next: next || '/' });
   }
   req.session.userId = user.id;
+  req.session.sessionVersion = user.session_version;
   await q('UPDATE users SET last_login_at=now() WHERE id=$1', [user.id]);
   await audit(req, 'login', 'user', user.id, {});
   // Accept only same-origin absolute paths, never network-path references.
@@ -62,6 +63,38 @@ router.post('/invite/:token', async (req, res) => {
   await audit(req, 'invite_accepted', 'user', ins.rows[0].id, { email: invite.email, role: invite.role });
   req.session.userId = ins.rows[0].id;
   res.redirect('/');
+});
+
+// صفحة الحساب: تغيير كلمة المرور + تسجيل الخروج من كل الأجهزة
+router.get('/account', (req, res) => {
+  if (!req.user) return res.redirect('/login');
+  res.render('account', { title: 'حسابي', ok: req.query.ok === '1', error: null });
+});
+
+router.post('/account/password', async (req, res) => {
+  if (!req.user) return res.redirect('/login');
+  const { current_password, password, password2 } = req.body;
+  const { rows } = await q('SELECT password_hash FROM users WHERE id=$1', [req.user.id]);
+  if (!rows.length || !(await bcrypt.compare(current_password || '', rows[0].password_hash))) {
+    return res.status(401).render('account', { title: 'حسابي', ok: false, error: 'كلمة المرور الحالية غير صحيحة.' });
+  }
+  if (!password || password.length < 8 || password !== password2) {
+    return res.status(400).render('account', { title: 'حسابي', ok: false, error: 'كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل ومتطابقة في الحقلين.' });
+  }
+  const hash = await bcrypt.hash(password, 12);
+  // تغيير كلمة المرور يُبطل كل الجلسات الأخرى فورًا (زيادة الإصدار)، وتُعاد كتابة جلسة هذا المتصفح بالإصدار الجديد
+  const upd = await q('UPDATE users SET password_hash=$1, session_version=session_version+1, updated_at=now() WHERE id=$2 RETURNING session_version', [hash, req.user.id]);
+  req.session.sessionVersion = upd.rows[0].session_version;
+  await audit(req, 'password_changed', 'user', req.user.id, {});
+  res.redirect('/account?ok=1');
+});
+
+router.post('/account/logout-all', async (req, res) => {
+  if (!req.user) return res.redirect('/login');
+  const upd = await q('UPDATE users SET session_version=session_version+1, updated_at=now() WHERE id=$1 RETURNING session_version', [req.user.id]);
+  req.session.sessionVersion = upd.rows[0].session_version;
+  await audit(req, 'logout_all_devices', 'user', req.user.id, {});
+  res.redirect('/account?ok=1');
 });
 
 module.exports = router;

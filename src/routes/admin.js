@@ -37,6 +37,12 @@ router.post('/users/invite', requireCap('users.manage'), async (req, res) => {
   res.render('admin/users', { title: 'المستخدمون', users, invites, requests, roles: ROLES, assignableRoles: ASSIGNABLE_ROLES, inviteLink, canManage: true });
 });
 
+router.post('/users/invite/:id/revoke', requireCap('users.manage'), async (req, res) => {
+  await q(`UPDATE invites SET status='revoked' WHERE id=$1 AND status='pending'`, [req.params.id]);
+  await audit(req, 'invite_revoked', 'invite', req.params.id, {});
+  res.redirect('/admin/users?revoked=1');
+});
+
 router.post('/users/:id/roles', requireCap('users.manage'), async(req,res)=>{
  const role=String(req.body.role||'');let extras=req.body.extra_roles||[];if(!Array.isArray(extras))extras=[extras];
  if(!ASSIGNABLE_ROLES.includes(role)||extras.some(x=>!ASSIGNABLE_ROLES.includes(x)))return res.status(400).render('error',{title:'دور غير صالح',message:'اختر أدوارا صحيحة، لا يمكن إضافة مدير النظام.'});
@@ -44,7 +50,7 @@ router.post('/users/:id/roles', requireCap('users.manage'), async(req,res)=>{
  try{await tx(async c=>{const t=(await c.query('SELECT * FROM users WHERE id=$1 FOR UPDATE',[req.params.id])).rows[0];
  if(!t)throw Object.assign(Error('المستخدم غير موجود.'),{status:404});
  if(t.role==='admin'||t.extra_roles.includes('admin'))throw Object.assign(Error('لا يمكن تعديل مدير النظام الأصلي.'),{status:403});
- await c.query('UPDATE users SET role=$1,extra_roles=$2,updated_at=now() WHERE id=$3',[role,extras,t.id]);
+ await c.query('UPDATE users SET role=$1,extra_roles=$2,updated_at=now() WHERE id=$3',[role,extras,t.id]); // لا حاجة لإبطال الجلسات: loadUser يقرأ الدور من القاعدة في كل طلب فتسري التغييرات فورًا على كل الجلسات
  await c.query("INSERT INTO audit_log(user_id,action,entity,entity_id,details) VALUES($1,'user_roles_changed','user',$2,$3)",[req.user.id,String(t.id),JSON.stringify({before:{role:t.role,extra_roles:t.extra_roles},after:{role,extra_roles:extras}})]);
  });res.redirect('/admin/users');}catch(e){res.status(e.status||500).render('error',{title:'تعذر تعديل الصلاحيات',message:e.status?e.message:'لم يتم الحفظ.'});}
 });
@@ -55,7 +61,7 @@ router.post('/users/:id/toggle', requireCap('users.manage'), async (req, res) =>
   if (target.rows[0].role === 'admin') {
     return res.status(403).render('error', { title: 'غير مسموح', message: 'لا يمكن تعطيل مدير النظام الأصلي.' });
   }
-  await q('UPDATE users SET active = NOT active, updated_at=now() WHERE id=$1', [req.params.id]);
+  await q('UPDATE users SET active = NOT active, updated_at=now() WHERE id=$1', [req.params.id]); // التعطيل يُبطل الجلسات فورًا عبر فحص active في loadUser
   await audit(req, 'user_toggled', 'user', req.params.id, { active: !target.rows[0].active });
   res.redirect('/admin/users');
 });
