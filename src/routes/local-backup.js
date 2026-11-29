@@ -1,5 +1,4 @@
 const express=require('express');const crypto=require('node:crypto');const {snapshot,hash}=require('../lib/local-recovery');const {canLocalBackup,dueState}=require('../lib/local-backup-policy');
-// Candidate only, no mount in the live application.
 module.exports=function localBackup({pool,q,render=true}){
  const r=express.Router();r.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'");if(!req.user)return res.status(401).end();if(!canLocalBackup(req.user))return res.status(403).end();next();});
  async function status(){const last=(await q("SELECT created_at FROM audit_log WHERE action='local_backup.save_confirmed' ORDER BY created_at DESC LIMIT 1")).rows[0];return dueState({lastConfirmedAt:last?.created_at||null});}

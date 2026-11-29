@@ -42,6 +42,9 @@ app.get('/manifest.webmanifest', (req, res) => res.redirect('/static/manifest.we
 app.get('/.well-known/assetlinks.json', (req, res) => {
   res.type('application/json').sendFile(path.join(__dirname, 'public', '.well-known', 'assetlinks.json'));
 });
+// مسار صحة خفيف لـ Render healthCheck — لا يحتاج قاعدة بيانات حتى لا يفشل الإقلاع
+app.get('/health', (req, res) => res.json({ ok: true, uptime: process.uptime() }));
+
 app.use(loadUser);
 
 // Webhook واتساب ونقطة cron لا يحتاجان CSRF (محميان بأسرار خاصة)

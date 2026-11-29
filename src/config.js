@@ -19,3 +19,13 @@ module.exports = {
   env: process.env.NODE_ENV || 'development',
   assetVersion: process.env.ASSET_VERSION || '10'
 };
+
+// في الإنتاج: ارفض الإقلاع بأسرار مفقودة بدل العمل بقيم افتراضية معروفة
+if (process.env.NODE_ENV === 'production') {
+  for (const k of ['SESSION_SECRET', 'DATABASE_URL', 'CRON_SECRET']) {
+    if (!process.env[k]) throw new Error('Missing required env: ' + k);
+  }
+  if (!process.env.ADMIN_PASSWORD) {
+    console.warn('WARNING: using default admin password — set ADMIN_PASSWORD immediately');
+  }
+}

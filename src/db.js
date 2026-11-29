@@ -4,7 +4,9 @@ const config = require('./config');
 const pool = new Pool({
   connectionString: config.databaseUrl,
   ssl: config.dbSsl ? { rejectUnauthorized: false } : false,
-  max: 10
+  max: 10,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 5000
 });
 
 async function q(text, params) { return pool.query(text, params); }
