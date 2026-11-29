@@ -1,7 +1,7 @@
-name: kayan-weekly-backup
+name: kayan-daily-backup
 on:
   schedule:
-    - cron: '0 2 * * 0'   # كل أحد 02:00 UTC
+    - cron: '0 2 * * *'   # يوميًا 02:00 UTC (04:00 القاهرة شتاءً)
   workflow_dispatch:
 
 jobs:
