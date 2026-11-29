@@ -80,4 +80,17 @@
     </table>
   </div>
 </div>
+<% if (can('leads.delete')) { %>
+<div class="card">
+  <h2>حذف الفرصة نهائيًا</h2>
+  <p class="muted">صلاحية مدير النظام فقط. يُحذف سجل الأنشطة والإسناد مع الفرصة، ويُسجَّل الحذف بسببه في سجل المراجعة. لا يمكن التراجع. الفرصة المرتبطة بحجز لا تُحذف.</p>
+  <form method="post" action="/leads/<%= lead.id %>/delete" onsubmit="return confirm('تأكيد الحذف النهائي؟ لا يمكن التراجع.');">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div><label>سبب الحذف (إلزامي)</label><input name="reason" required></div>
+    <div><label style="white-space:normal"><input type="checkbox" name="delete_customer" value="yes" style="width:auto"> حذف ملف العميل أيضًا — فقط إن لم يكن له فرص أخرى أو حجوزات</label></div>
+    <div><label><input type="checkbox" name="confirm" value="yes" style="width:auto" required> أؤكد الحذف النهائي</label></div>
+    <button class="btn danger mt">حذف نهائي</button>
+  </form>
+</div>
+<% } %>
 <%- include('../partials/bottom') %>

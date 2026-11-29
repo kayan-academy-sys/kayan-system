@@ -177,4 +177,59 @@ router.post('/:id/assign', requireCap('leads.assign'), async (req, res) => {
   res.redirect('/leads/' + lead.id);
 });
 
+
+// حذف فرصة نهائيًا — مدير النظام فقط (leads.delete)، سبب إلزامي، قفل الصف ومعاملة واحدة
+router.post('/:id/delete', requireCap('leads.delete'), async (req, res) => {
+  const reason = String(req.body.reason || '').trim();
+  if (!reason) {
+    return res.status(400).render('error', { title: 'سبب مطلوب', message: 'حذف فرصة يتطلب كتابة سبب واضح، ويُحفظ في سجل المراجعة.' });
+  }
+  if (req.body.confirm !== 'yes') {
+    return res.status(400).render('error', { title: 'تأكيد مطلوب', message: 'يجب تفعيل خانة تأكيد الحذف النهائي.' });
+  }
+  const wantCustomer = req.body.delete_customer === 'yes';
+  const result = await tx(async (c) => {
+    const { rows } = await c.query(
+      `SELECT l.*, cu.name AS customer_name, cu.phone AS customer_phone
+       FROM leads l JOIN customers cu ON cu.id=l.customer_id WHERE l.id=$1 FOR UPDATE`,
+      [req.params.id]);
+    if (!rows.length) return { notFound: true };
+    const lead = rows[0];
+    const bookings = await c.query('SELECT count(*)::int AS n FROM sales_orders WHERE lead_id=$1', [lead.id]);
+    if (bookings.rows[0].n > 0) return { hasBooking: true };
+    if (wantCustomer) {
+      await c.query('SELECT id FROM customers WHERE id=$1 FOR UPDATE', [lead.customer_id]);
+      const otherLeads = await c.query('SELECT count(*)::int AS n FROM leads WHERE customer_id=$1 AND id<>$2', [lead.customer_id, lead.id]);
+      const custOrders = await c.query('SELECT count(*)::int AS n FROM sales_orders WHERE customer_id=$1', [lead.customer_id]);
+      if (otherLeads.rows[0].n > 0 || custOrders.rows[0].n > 0) return { customerBusy: true };
+    }
+    // التبعيات أولًا بترتيب المفاتيح الأجنبية، ثم الفرصة، ثم العميل عند الطلب
+    const acts = await c.query('DELETE FROM lead_activities WHERE lead_id=$1', [lead.id]);
+    const asgs = await c.query('DELETE FROM lead_assignments WHERE lead_id=$1', [lead.id]);
+    await c.query('DELETE FROM leads WHERE id=$1', [lead.id]);
+    let customerDeleted = false;
+    if (wantCustomer) {
+      await c.query('DELETE FROM customers WHERE id=$1', [lead.customer_id]);
+      customerDeleted = true;
+    }
+    await audit(req, 'lead_deleted', 'lead', lead.id, {
+      reason,
+      customerId: lead.customer_id,
+      customerName: lead.customer_name,
+      customerPhone: lead.customer_phone,
+      status: lead.status,
+      source: lead.source,
+      activitiesRemoved: acts.rowCount,
+      assignmentsRemoved: asgs.rowCount,
+      customerDeleted
+    }, c);
+    return { ok: true, customerDeleted };
+  });
+  if (result.notFound) return res.status(404).render('error', { title: 'غير موجود', message: 'الفرصة غير موجودة.' });
+  if (result.hasBooking) return res.status(409).render('error', { title: 'لا يمكن الحذف', message: 'لا يمكن حذف فرصة مرتبطة بحجز. العمليات المالية لا تُحذف.' });
+  if (result.customerBusy) return res.status(409).render('error', { title: 'لا يمكن حذف العميل', message: 'العميل له فرص أخرى أو حجوزات، فلم يُحذف شيء. أعد المحاولة بدون خانة حذف العميل.' });
+  const msg = result.customerDeleted ? 'تم حذف الفرصة وملف العميل نهائيًا.' : 'تم حذف الفرصة نهائيًا.';
+  res.redirect('/leads?notice=' + encodeURIComponent(msg));
+});
+
 module.exports = router;
