@@ -15,15 +15,24 @@
       <div><label>الموظف</label><select name="assigned"><option value="">الكل</option>
         <% salesUsers.forEach(u => { %><option value="<%= u.id %>" <%= String(query.assigned||'')===String(u.id)?'selected':'' %>><%= u.name %></option><% }) %></select></div>
       <% } %>
+      <input type="hidden" name="month" value="<%= month %>">
       <div><label style="white-space:nowrap"><input type="checkbox" name="followup" value="due" style="width:auto" <%= query.followup==='due'?'checked':'' %>> المتابعات المستحقة فقط</label></div>
       <button class="btn ghost">تصفية</button>
     </form>
     <% if (can('leads.create')) { %><a class="btn orange" href="/leads/new">+ عميل جديد</a><% } %>
   </div>
   </details>
+  <div class="flex" style="gap:6px;flex-wrap:wrap;margin:8px 0 12px">
+    <% const mq = (m) => { const p = new URLSearchParams(); ['q','status','source','assigned','followup'].forEach(k => { if (query[k]) p.set(k, query[k]); }); p.set('month', m); return '/leads?' + p.toString(); }; %>
+    <% const MN = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر']; %>
+    <a class="btn <%= month==='all'?'orange':'ghost' %> sm" href="<%= mq('all') %>">كل الأشهر (<%= months.reduce((a,x)=>a+x.n,0) %>)</a>
+    <% if (!months.some(x => x.m === curMonth)) { %><a class="btn <%= month===curMonth?'orange':'ghost' %> sm" href="<%= mq(curMonth) %>"><%= MN[+curMonth.slice(5)-1] %> <%= curMonth.slice(0,4) %> (0)</a><% } %>
+    <% months.forEach(x => { %><a class="btn <%= month===x.m?'orange':'ghost' %> sm" href="<%= mq(x.m) %>"><%= MN[+x.m.slice(5)-1] %> <%= x.m.slice(0,4) %> (<%= x.n %>)</a><% }) %>
+  </div>
   <table>
     <tr><th>العميل</th><th>الهاتف</th><th>الكورس</th><th>المصدر</th><th>الحالة</th><th>اهتمام</th><th>المسند إليه</th><th>المتابعة القادمة</th><th></th></tr>
-    <% rows.forEach(l => { %>
+    <% let lastM = null; rows.forEach(l => { %>
+    <% if (month === 'all' && l.month_key !== lastM) { lastM = l.month_key; %><tr><td colspan="9" style="background:var(--teal-050,#eef6f6);font-weight:700"><%= MN[+l.month_key.slice(5)-1] %> <%= l.month_key.slice(0,4) %></td></tr><% } %>
     <tr style="<%= l.followup_due ? 'background:var(--orange-050)' : '' %>">
       <td><%= l.customer_name %></td><td dir="ltr"><%= l.customer_phone %></td>
       <td><%= l.course_name || '—' %></td><td><%= L.leadSource[l.source] %></td>

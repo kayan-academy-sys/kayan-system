@@ -24,16 +24,28 @@ router.get('/', requireCap('leads.view.all', 'leads.view.own'), async (req, res)
   if (req.query.assigned) { params.push(req.query.assigned); filters.push(`l.assigned_to=$${params.length}`); }
   if (req.query.q) { params.push('%' + req.query.q.trim() + '%'); filters.push(`(c.name ILIKE $${params.length} OR c.phone ILIKE $${params.length})`); }
   if (req.query.followup === 'due') { filters.push(`l.next_follow_up_at IS NOT NULL AND l.next_follow_up_at <= now() AND l.status IN ('new','no_answer','interested','need_follow_up')`); }
-  const where = 'WHERE TRUE ' + cond + (filters.length ? ' AND ' + filters.join(' AND ') : '');
+  const MONTH_EXPR = `to_char(l.created_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM')`;
+  const baseWhere = 'WHERE TRUE ' + cond + (filters.length ? ' AND ' + filters.join(' AND ') : '');
+  const baseParams = params.slice();
+  // الأشهر المتاحة مع عدد الفرص (بنفس نطاق الصلاحية والتصفية)
+  const months = (await q(`SELECT ${MONTH_EXPR} AS m, count(*)::int AS n
+    FROM leads l JOIN customers c ON c.id=l.customer_id ${baseWhere} GROUP BY 1 ORDER BY 1 DESC`, baseParams)).rows;
+  // الشهر: YYYY-MM أو all. الافتراضي الشهر الحالي، وعند البحث بالاسم/الهاتف كل الأشهر
+  const curMonth = (await q(`SELECT to_char(now() AT TIME ZONE 'Africa/Cairo', 'YYYY-MM') AS m`)).rows[0].m;
+  let month = String(req.query.month || '');
+  if (month !== 'all' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) month = req.query.q ? 'all' : curMonth;
+  let where = baseWhere; const qParams = baseParams.slice();
+  if (month !== 'all') { qParams.push(month); where += ` AND ${MONTH_EXPR}=$${qParams.length}`; }
   const { rows } = await q(`
     SELECT l.*, c.name AS customer_name, c.phone AS customer_phone, co.name AS course_name, u.name AS assigned_name,
+      ${MONTH_EXPR} AS month_key,
       (l.next_follow_up_at IS NOT NULL AND l.next_follow_up_at <= now() AND l.status IN ('new','no_answer','interested','need_follow_up')) AS followup_due
     FROM leads l JOIN customers c ON c.id=l.customer_id
     LEFT JOIN courses co ON co.id=l.course_id LEFT JOIN users u ON u.id=l.assigned_to
-    ${where} ORDER BY followup_due DESC, l.id DESC LIMIT 300`, params);
+    ${where} ORDER BY month_key DESC, followup_due DESC, l.id DESC`, qParams);
   const salesUsers = can(req.user.roles, 'leads.view.all')
     ? (await q(`SELECT id, name FROM users WHERE (role IN ('sales_manager','sales_team_leader','sales_staff') OR extra_roles && ARRAY['sales_manager','sales_team_leader','sales_staff']::text[]) AND active=TRUE ORDER BY name`)).rows : [];
-  res.render('leads/index', { title: 'العملاء المحتملون', nav: 'leads', rows, salesUsers, query: req.query });
+  res.render('leads/index', { title: 'العملاء المحتملون', nav: 'leads', rows, salesUsers, query: req.query, months, month, curMonth });
 });
 
 router.get('/new', requireCap('leads.create'), async (req, res) => {
