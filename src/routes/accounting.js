@@ -102,7 +102,7 @@ router.post('/payments', requireCap('payments.create'), async (req, res) => {
 
 // إلغاء دفعة (عكس مالي) - لا حذف نهائي
 router.post('/payments/:id/void', requireCap('payments.void'), async (req, res) => {
-  const { reason } = req.body;
+  const reason = String(req.body.reason || '').trim();
   if (!reason) return res.status(400).render('error', { title: 'سبب مطلوب', message: 'سبب إلغاء الدفعة إلزامي ويُسجل في سجل المراجعة.' });
   try { await tx(async (c) => {
     const p = (await c.query('SELECT * FROM payments WHERE id=$1 FOR UPDATE', [req.params.id])).rows[0];
@@ -115,7 +115,7 @@ router.post('/payments/:id/void', requireCap('payments.void'), async (req, res) 
       const paidInst = Number((await c.query(`SELECT COALESCE(sum(amount),0) AS s FROM payments WHERE installment_id=$1 AND status='active'`, [p.installment_id])).rows[0].s);
       if (i && paidInst < Number(i.amount)) await c.query(`UPDATE installments SET status='pending' WHERE id=$1`, [p.installment_id]);
     }
-    await audit(req, 'payment_voided', 'payment', p.id, { reason, amount:p.amount }, c);
+    await audit(req, 'payment_voided', 'payment', p.id, { reason, amount:p.amount, before:{status:'active'}, after:{status:'voided'} }, c);
   }); } catch(e) { return res.status(e.status || 500).render('error', {title:'تعذر إلغاء الدفعة', message:e.status ? e.message : 'لم تتغير السجلات. راجع المسؤول قبل إعادة المحاولة.'}); }
   res.redirect('/accounting/payments');
 });
@@ -175,7 +175,7 @@ router.post('/expenses', requireCap('expenses.create'), async (req, res) => {
 });
 
 router.post('/expenses/:id/void', requireCap('expenses.void'), async (req, res) => {
-  const { reason } = req.body;
+  const reason = String(req.body.reason || '').trim();
   if (!reason) return res.status(400).render('error', { title: 'سبب مطلوب', message: 'سبب الإلغاء إلزامي.' });
   try {await tx(async c=>{
     const expense=(await c.query('SELECT * FROM expenses WHERE id=$1 FOR UPDATE',[req.params.id])).rows[0];
@@ -183,7 +183,7 @@ router.post('/expenses/:id/void', requireCap('expenses.void'), async (req, res) 
     if(expense.status==='voided')return;
     if((await c.query("SELECT to_regclass('trainer_payments') AS t")).rows[0].t && (await c.query('SELECT id FROM trainer_payments WHERE expense_id=$1',[req.params.id])).rowCount)throw Object.assign(new Error('ألغ الدفعة من حساب المحاضرين لإلغاء السجلين معًا.'),{status:409});
     await c.query(`UPDATE expenses SET status='voided', void_reason=$1, voided_by=$2, voided_at=now() WHERE id=$3 AND status='active'`,[reason,req.user.id,req.params.id]);
-    await audit(req,'expense_voided','expense',req.params.id,{reason},c);
+    await audit(req,'expense_voided','expense',req.params.id,{reason, amount:expense.amount, before:{status:'active'}, after:{status:'voided'}},c);
   });}catch(e){return res.status(e.status||500).render('error',{title:'لم يتم الإلغاء',message:e.status?e.message:'لم تتغير السجلات.'});}
   res.redirect('/accounting/expenses');
 });
@@ -202,7 +202,7 @@ router.get('/transfers', requireCap('transfers.view', 'transfers.create', 'accou
     FROM transfers t JOIN financial_accounts f ON f.id=t.from_account_id JOIN financial_accounts tt ON tt.id=t.to_account_id
     LEFT JOIN users u ON u.id=t.recorded_by ORDER BY t.id DESC LIMIT 200`);
   const accounts = (await q(`SELECT * FROM financial_accounts WHERE active=TRUE ORDER BY id`)).rows;
-  res.render('accounting/transfers', { title: 'التحويلات بين الحسابات', nav: 'accounting', rows, accounts, canCreate: can(req.user.roles, 'transfers.create') });
+  res.render('accounting/transfers', { title: 'التحويلات بين الحسابات', nav: 'accounting', rows, accounts, canCreate: can(req.user.roles, 'transfers.create'), canVoid: can(req.user.roles, 'transfers.void') });
 });
 
 router.post('/transfers', requireCap('transfers.create'), async (req, res) => {
@@ -217,6 +217,20 @@ router.post('/transfers', requireCap('transfers.create'), async (req, res) => {
     const ins=await c.query('INSERT INTO transfers (from_account_id, to_account_id, amount, transfer_date, notes, recorded_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',[from_account_id,to_account_id,amt,transfer_date,notes||null,req.user.id]);
     await audit(req,'transfer_created','transfer',ins.rows[0].id,{from_account_id,to_account_id,amount:amt},c);
   }); }catch(e){return res.status(e.status||500).render('error',{title:'تعذر التحويل',message:e.status?e.message:'لم تتغير السجلات. راجع البيانات قبل إعادة المحاولة.'});}
+  res.redirect('/accounting/transfers');
+});
+
+// إلغاء تحويل (عكس مالي) — لا حذف نهائي. الأرصدة تُحسب من التحويلات النشطة فقط فتعود تلقائيًا.
+router.post('/transfers/:id/void', requireCap('transfers.void'), async (req, res) => {
+  const reason = String(req.body.reason || '').trim();
+  if (!reason) return res.status(400).render('error', { title: 'سبب مطلوب', message: 'سبب إلغاء التحويل إلزامي ويُسجل في سجل المراجعة.' });
+  try { await tx(async (c) => {
+    const t = (await c.query('SELECT * FROM transfers WHERE id=$1 FOR UPDATE', [req.params.id])).rows[0];
+    if (!t) throw Object.assign(new Error('التحويل غير موجود.'), { status: 404 });
+    if (t.status === 'voided') return;
+    await c.query(`UPDATE transfers SET status='voided', void_reason=$1, voided_by=$2, voided_at=now() WHERE id=$3`, [reason, req.user.id, t.id]);
+    await audit(req, 'transfer_voided', 'transfer', t.id, { reason, amount: t.amount, from_account_id: t.from_account_id, to_account_id: t.to_account_id, before:{status:'active'}, after:{status:'voided'} }, c);
+  }); } catch(e) { return res.status(e.status || 500).render('error', { title: 'تعذر إلغاء التحويل', message: e.status ? e.message : 'لم تتغير السجلات.' }); }
   res.redirect('/accounting/transfers');
 });
 

@@ -45,7 +45,7 @@ const CAPS = {
   accounting_manager: [
     'dashboard.view', 'payments.view', 'payments.create', 'payments.void',
     'installments.view', 'installments.manage', 'expenses.view', 'expenses.create', 'expenses.void',
-    'expense_types.manage', 'accounts.view', 'accounts.manage', 'transfers.create', 'transfers.view',
+    'expense_types.manage', 'accounts.view', 'accounts.manage', 'transfers.create', 'transfers.view', 'transfers.void',
     'closings.manage', 'orders.view.all', 'orders.cancel', 'commissions.view.all', 'commissions.manage', 'commissions.execute',
     'reports.finance', 'reports.export', 'notifications.view', 'ai.use'
   ],

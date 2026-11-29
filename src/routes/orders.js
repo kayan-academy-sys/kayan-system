@@ -104,6 +104,7 @@ router.post('/', requireCap('orders.create'), async (req, res) => {
         const firstDue = req.body.first_due_date;
         const each = parseFloat(req.body.installment_amount) || 0;
         if (count < 1 || each <= 0 || !firstDue) throw Object.assign(new Error('بيانات التقسيط غير مكتملة.'), { status: 400 });
+        if (down < 0 || down > total) throw Object.assign(new Error('المقدم يجب أن يكون بين صفر وإجمالي السعر.'), { status: 400 });
         if (Math.abs(down + each * count - total) > 0.01) {
           throw Object.assign(new Error(`مجموع المقدم (${down}) والأقساط (${each}×${count}) يجب أن يساوي إجمالي السعر (${total}).`), { status: 400 });
         }
@@ -174,19 +175,21 @@ router.get('/:id', async (req, res) => {
 
 // إلغاء الحجز (صلاحية خاصة + سبب + سجل مراجعة)
 router.post('/:id/cancel', requireCap('orders.cancel'), async (req, res) => {
-  const { reason } = req.body;
+  const reason = String(req.body.reason || '').trim();
   if (!reason) return res.status(400).render('error', { title: 'سبب مطلوب', message: 'سبب الإلغاء إلزامي.' });
   const orderId=req.params.id;
-  await tx(async (c) => {
+  try { await tx(async (c) => {
     const order=(await c.query('SELECT * FROM sales_orders WHERE id=$1 FOR UPDATE',[orderId])).rows[0];
     if(!order)throw Object.assign(new Error('الحجز غير موجود.'),{status:404});
     if(order.status==='cancelled')return;
     const activePayments=(await c.query("SELECT count(*) AS n FROM payments WHERE order_id=$1 AND status='active'",[order.id])).rows[0].n;
+    // حجز له مدفوعات نشطة لا يُلغى مباشرة: تُعكس المدفوعات أولاً حتى لا يبقى مال في الخزينة بلا مستحق
+    if (Number(activePayments) > 0) throw Object.assign(new Error('هذا الحجز له مدفوعات نشطة. ألغِ المدفوعات (بالعكس المالي) من قسم الحسابات أولاً ثم ألغِ الحجز.'), { status: 409 });
     await c.query(`UPDATE sales_orders SET status='cancelled',cancel_reason=$1,cancelled_by=$2,cancelled_at=now() WHERE id=$3`,[reason,req.user.id,order.id]);
     await c.query("UPDATE enrollments SET status='cancelled' WHERE order_id=$1",[order.id]);
     if(order.lead_id)await c.query("UPDATE leads SET status='need_follow_up',updated_at=now() WHERE id=$1",[order.lead_id]);
-    await audit(req,'order_cancelled','sales_order',order.id,{reason,hadActivePayments:Number(activePayments)>0},c);
-  });
+    await audit(req,'order_cancelled','sales_order',order.id,{reason,before:{status:order.status},after:{status:'cancelled'}},c);
+  }); } catch(e) { return res.status(e.status || 500).render('error', { title: 'تعذر إلغاء الحجز', message: e.status ? e.message : 'لم تتغير السجلات.' }); }
   res.redirect('/orders/' + orderId);
 });
 

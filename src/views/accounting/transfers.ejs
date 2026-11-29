@@ -19,12 +19,14 @@
 <div class="card">
   <h2>سجل التحويلات</h2>
   <table>
-    <tr><th>التاريخ</th><th>من</th><th>إلى</th><th>المبلغ</th><th>سجلها</th><th>ملاحظات</th></tr>
+    <tr><th>التاريخ</th><th>من</th><th>إلى</th><th>المبلغ</th><th>سجلها</th><th>ملاحظات</th><th>الحالة</th><% if (canVoid) { %><th></th><% } %></tr>
     <% rows.forEach(t => { %>
     <tr><td><%= new Date(t.transfer_date).toLocaleDateString('ar-EG') %></td><td><%= t.from_name %></td><td><%= t.to_name %></td>
-    <td><b><%= Number(t.amount).toLocaleString('ar-EG') %> ج.م</b></td><td class="muted"><%= t.recorded_by_name || '—' %></td><td class="muted"><%= t.notes || '—' %></td></tr>
+    <td><b><%= Number(t.amount).toLocaleString('ar-EG') %> ج.م</b></td><td class="muted"><%= t.recorded_by_name || '—' %></td><td class="muted"><%= t.notes || '—' %></td>
+    <td><% if (t.status === 'voided') { %><span class="muted">ملغي — <%= t.void_reason || '' %></span><% } else { %>نشط<% } %></td>
+    <% if (canVoid) { %><td><% if (t.status !== 'voided') { %><form method="post" action="/accounting/transfers/<%= t.id %>/void" onsubmit="return confirm('إلغاء هذا التحويل بالعكس المالي؟')"><input type="hidden" name="_csrf" value="<%= csrf %>"><input name="reason" placeholder="سبب الإلغاء" required style="width:10rem"> <button class="btn ghost sm">إلغاء</button></form><% } %></td><% } %></tr>
     <% }) %>
-    <% if (!rows.length) { %><tr><td colspan="6" class="muted">لا توجد تحويلات.</td></tr><% } %>
+    <% if (!rows.length) { %><tr><td colspan="<%= canVoid ? 8 : 7 %>" class="muted">لا توجد تحويلات.</td></tr><% } %>
   </table>
 </div>
 <%- include('../partials/bottom') %>
