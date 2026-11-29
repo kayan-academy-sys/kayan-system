@@ -13,6 +13,7 @@
       <div><label>هاتف الأكاديمية</label><input name="academy_phone" value="<%= get('academy_phone','01062346652') %>" dir="ltr"></div>
     </div>
     <label style="margin-top:14px"><input type="checkbox" name="lead_distribution_enabled" style="width:auto" <%= get('lead_distribution_enabled', true) ? 'checked' : '' %>> تفعيل التوزيع الآلي للعملاء الجدد</label>
+    <label><input type="checkbox" name="auto_presence_on_login" style="width:auto" <%= get('auto_presence_on_login', false) ? 'checked' : '' %>> تسجيل حضور موظفي المبيعات تلقائيًا عند تسجيل الدخول (معطّل افتراضيًا — الدخول من خارج الفرع سيُحسب حضورًا)</label>
     <label>حالات مستثناة من التحويل التلقائي (مفصولة بفاصلة)</label>
     <input name="reassign_exempt_statuses" value="<%= (get('reassign_exempt_statuses', ['closed_lost'])||[]).join(',') %>" dir="ltr">
     <button class="btn mt">حفظ</button>

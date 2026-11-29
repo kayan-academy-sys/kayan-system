@@ -128,6 +128,7 @@ router.post('/settings', requireCap('settings.manage'), async (req, res) => {
   }
   await setSetting('lead_reassign_days', days, req.user.id);
   await setSetting('lead_distribution_enabled', req.body.lead_distribution_enabled === 'on', req.user.id);
+  await setSetting('auto_presence_on_login', req.body.auto_presence_on_login === 'on', req.user.id);
   const exempt = (req.body.reassign_exempt_statuses || '').split(',').map(s => s.trim()).filter(Boolean);
   await setSetting('reassign_exempt_statuses', exempt.length ? exempt : ['closed_lost'], req.user.id);
   await setSetting('nearly_full_threshold', Math.max(1, parseInt(req.body.nearly_full_threshold || '3', 10)), req.user.id);

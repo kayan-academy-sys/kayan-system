@@ -22,6 +22,18 @@ router.post('/login', loginRateLimit, async (req, res) => {
   req.session.userId = user.id;
   req.session.sessionVersion = user.session_version;
   await q('UPDATE users SET last_login_at=now() WHERE id=$1', [user.id]);
+  // حضور تلقائي عند الدخول — معطّل افتراضيًا (auto_presence_on_login)؛ يفعّله المدير من الإعدادات.
+  // فشله لا يمنع الدخول أبدًا.
+  try {
+    const ap = (await q(`SELECT value FROM settings WHERE key='auto_presence_on_login'`)).rows[0];
+    if (ap && ap.value === true) {
+      const salesRoles = ['sales_staff', 'sales_team_leader'];
+      if (salesRoles.includes(user.role) || (user.extra_roles || []).some(r => salesRoles.includes(r))) {
+        await q(`INSERT INTO staff_presence (user_id, work_date, present, marked_by) VALUES ($1, current_date, TRUE, $1)
+                 ON CONFLICT (user_id, work_date) DO NOTHING`, [user.id]);
+      }
+    }
+  } catch (_) { /* الحضور التلقائي راحة فقط — لا يمنع تسجيل الدخول */ }
   await audit(req, 'login', 'user', user.id, {});
   // Accept only same-origin absolute paths, never network-path references.
   let decodedNext = '';
