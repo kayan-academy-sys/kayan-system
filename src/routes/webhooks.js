@@ -46,7 +46,6 @@ const crypto = require('crypto');
 const { tx } = require('../db');
 const { audit } = require('../lib/audit');
 const { ingestExtractedNumber } = require('../integrations/whatsapp/adapter');
-const LOCAL_MOBILE = /^01[0125]\d{8}$/;
 const feedAuth = tokenKey => (req, res, next) => {
   const token = config[tokenKey];
   if (!token) return res.status(503).json({ error: 'feed not configured' });
@@ -61,9 +60,8 @@ const feedAuth = tokenKey => (req, res, next) => {
 // رمز مستقل SHEET_FEED_TOKEN. الرد لكل صف: created / duplicate / invalid / replay ليعلّم السكريبت الصف.
 const SRC_MAP = [[/whats|واتس/i, 'whatsapp'], [/face|فيس/i, 'facebook'], [/insta|انست|إنست/i, 'instagram'], [/tik|تيك/i, 'tiktok'], [/site|web|موقع/i, 'website'], [/manual|يدو/i, 'manual']];
 function normEgPhone(v) {
-  let d = String(v == null ? '' : v).replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x660)).replace(/[^0-9+]/g, '');
-  if (d.startsWith('+20')) d = '0' + d.slice(3); else if (d.startsWith('0020')) d = '0' + d.slice(4); else if (/^20\d{10}$/.test(d)) d = '0' + d.slice(2); else if (/^1[0125]\d{8}$/.test(d)) d = '0' + d;
-  return LOCAL_MOBILE.test(d) ? d : null;
+  // التطبيع الموحد في phone-extract (يتعامل مع الأرقام العربية والفارسية وكل الصيغ الدولية)
+  return require('../lib/phone-extract').normalizeEgPhone(v);
 }
 
 // خيارات قائمة الكورس في الشيت: تسويق وجرافيك اختصاران لكورسين موجودين، والباقي بنفس اسم الكورس في النظام.

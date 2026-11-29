@@ -1,7 +1,9 @@
 const express = require('express');
-const { q } = require('../db');
+const { q, tx } = require('../db');
 const { requireAuth, requireCap } = require('../middleware/auth');
 const { audit } = require('../lib/audit');
+const { can } = require('../lib/permissions');
+const { normalizeEgPhone, phoneVariants } = require('../lib/phone-extract');
 
 const router = express.Router();
 router.use(requireAuth, requireCap('customers.view'));
@@ -31,16 +33,57 @@ router.get('/:id', async (req, res) => {
     FROM sales_orders o LEFT JOIN courses c ON c.id=o.course_id LEFT JOIN packages p ON p.id=o.package_id
     WHERE o.customer_id=$1 ORDER BY o.id DESC`, [customer.id])).rows;
   const enrollments = (await q(`SELECT e.*, c.name AS course_name, g.name AS group_name FROM enrollments e JOIN courses c ON c.id=e.course_id LEFT JOIN groups g ON g.id=e.group_id WHERE e.customer_id=$1 ORDER BY e.id DESC`, [customer.id])).rows;
-  res.render('customers/detail', { title: 'ملف العميل: ' + customer.name, nav: 'leads', customer, leads, orders, enrollments });
+  // مرشحو الدمج: نفس الرقم بعد التطبيع أو نفس الاسم — عرض فقط، والدمج يدوي بسبب موثق
+  const norm = normalizeEgPhone(customer.phone);
+  const candidates = (await q(`SELECT id, name, phone FROM customers WHERE id<>$1 AND (phone = ANY($2::text[]) OR name=$3) ORDER BY id LIMIT 10`,
+    [customer.id, norm ? phoneVariants(norm) : [customer.phone], customer.name])).rows;
+  res.render('customers/detail', { title: 'ملف العميل: ' + customer.name, nav: 'leads', customer, leads, orders, enrollments, mergeCandidates: candidates, canMerge: can(req.user.roles, 'leads.delete') });
 });
 
 router.post('/:id/edit', requireCap('customers.edit'), async (req, res) => {
   const { name, phone, email, notes } = req.body;
-  const dup = await q('SELECT id FROM customers WHERE phone=$1 AND id<>$2', [(phone || '').trim(), req.params.id]);
+  const norm = normalizeEgPhone(phone);
+  const cleanPhone = norm || String(phone || '').trim();
+  const dup = await q('SELECT id FROM customers WHERE phone = ANY($1::text[]) AND id<>$2', [norm ? phoneVariants(norm) : [cleanPhone], req.params.id]);
   if (dup.rowCount) return res.status(409).render('error', { title: 'رقم مكرر', message: 'رقم الهاتف مسجل لعميل آخر.' });
-  await q('UPDATE customers SET name=$1, phone=$2, email=$3, notes=$4 WHERE id=$5', [name.trim(), (phone || '').trim(), email || null, notes || null, req.params.id]);
-  await audit(req, 'customer_updated', 'customer', req.params.id, { name, phone });
+  await q('UPDATE customers SET name=$1, phone=$2, email=$3, notes=$4 WHERE id=$5', [name.trim(), cleanPhone, email || null, notes || null, req.params.id]);
+  await audit(req, 'customer_updated', 'customer', req.params.id, { name, phone: cleanPhone });
   res.redirect('/customers/' + req.params.id);
+});
+
+// دمج عميل مكرر في هذا العميل — مدير النظام فقط (leads.delete)، بسبب موثق وتأكيد.
+// يُنقل كل شيء (فرص، حجوزات، تسجيلات) إلى العميل الأساسي ثم يُحذف المكرر — كله في معاملة واحدة.
+router.post('/:id/merge', requireCap('leads.delete'), async (req, res) => {
+  const keepId = parseInt(req.params.id, 10);
+  const dupId = parseInt(req.body.duplicate_id, 10);
+  const reason = String(req.body.reason || '').trim();
+  if (!Number.isInteger(dupId) || dupId === keepId || !reason) {
+    return res.status(400).render('error', { title: 'بيانات ناقصة', message: 'حدّد العميل المكرر وسبب الدمج.' });
+  }
+  if (req.body.confirm !== 'yes') {
+    return res.status(400).render('error', { title: 'تأكيد مطلوب', message: 'يجب تفعيل خانة تأكيد الدمج.' });
+  }
+  const result = await tx(async (c) => {
+    // اقفل الصفين بترتيب ثابت لمنع القفل المتبادل
+    const [lo, hi] = keepId < dupId ? [keepId, dupId] : [dupId, keepId];
+    await c.query('SELECT id FROM customers WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE', [[lo, hi]]);
+    const keep = (await c.query('SELECT * FROM customers WHERE id=$1', [keepId])).rows[0];
+    const dup = (await c.query('SELECT * FROM customers WHERE id=$1', [dupId])).rows[0];
+    if (!keep || !dup) return { notFound: true };
+    const movedLeads = await c.query('UPDATE leads SET customer_id=$1 WHERE customer_id=$2', [keepId, dupId]);
+    const movedOrders = await c.query('UPDATE sales_orders SET customer_id=$1 WHERE customer_id=$2', [keepId, dupId]);
+    const movedEnroll = await c.query('UPDATE enrollments SET customer_id=$1 WHERE customer_id=$2', [keepId, dupId]);
+    const notes = [keep.notes, `مُدمج من عميل #${dupId} (${dup.phone}) — ${reason}`].filter(Boolean).join('\n');
+    await c.query('UPDATE customers SET notes=$1 WHERE id=$2', [notes, keepId]);
+    await audit(req, 'customers_merged', 'customer', keepId, {
+      reason, merged_from: dupId, merged_name: dup.name, merged_phone: dup.phone, kept_phone: keep.phone,
+      leadsMoved: movedLeads.rowCount, ordersMoved: movedOrders.rowCount, enrollmentsMoved: movedEnroll.rowCount
+    }, c);
+    await c.query('DELETE FROM customers WHERE id=$1', [dupId]);
+    return { ok: true };
+  });
+  if (result.notFound) return res.status(404).render('error', { title: 'غير موجود', message: 'أحد العميلين غير موجود.' });
+  res.redirect('/customers/' + keepId + '?merged=1');
 });
 
 module.exports = router;

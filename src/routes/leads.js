@@ -8,6 +8,8 @@ const { autoAssign, distributeLeads, presentSalesStaff } = require('../lib/distr
 const router = express.Router();
 router.use(requireAuth);
 
+function toDigitsCount(s){ return String(s||'').replace(/[^0-9]/g,'').length; }
+
 function scopeLeads(req) {
   // المشاهدة: الكل أو المسند إليه فقط
   if (can(req.user.roles, 'leads.view.all')) return { cond: '', params: [] };
@@ -45,10 +47,17 @@ router.post('/', requireCap('leads.create'), async (req, res) => {
   if (!name || !phone || !source) {
     return res.status(400).render('leads/new', { title: 'إضافة عميل محتمل', nav: 'leads', courses, error: 'الاسم ورقم الهاتف والمصدر حقول إلزامية.', old: req.body });
   }
-  const cleanPhone = phone.trim();
+  const { normalizeEgPhone, phoneVariants } = require('../lib/phone-extract');
+  // طبّع المصري إلى 01... واحفظ الأجنبي بعد trim كما هو؛ ارفض المدخل الذي لا يشبه رقمًا أصلًا
+  const normPhone = normalizeEgPhone(phone);
+  const cleanPhone = normPhone || String(phone).trim();
+  if (!normPhone && toDigitsCount(cleanPhone) < 7) {
+    return res.status(400).render('leads/new', { title: 'إضافة عميل محتمل', nav: 'leads', courses, error: 'رقم الهاتف غير صحيح: أدخل موبايلًا مصريًا (010/011/012/015) بأي صيغة، أو رقمًا أجنبيًا كاملًا.', old: req.body });
+  }
+  const variants = normPhone ? phoneVariants(normPhone) : [cleanPhone];
   const result = await tx(async (c) => {
     let customerId;
-    const existing = await c.query('SELECT id, name FROM customers WHERE phone=$1', [cleanPhone]);
+    const existing = await c.query('SELECT id, name FROM customers WHERE phone = ANY($1::text[]) ORDER BY id LIMIT 1', [variants]);
     if (existing.rowCount) {
       customerId = existing.rows[0].id;
     } else {

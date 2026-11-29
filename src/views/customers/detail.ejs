@@ -59,4 +59,36 @@
     </table>
   </div>
 </div>
+<% if (canMerge) { %>
+<div class="card">
+  <h2>دمج عميل مكرر في هذا العميل</h2>
+  <p class="muted">صلاحية مدير النظام فقط. تُنقل كل الفرص والحجوزات والتسجيلات من العميل المكرر إلى هذا العميل، ثم يُحذف المكرر. يُسجَّل الدمج بسببه في سجل المراجعة ولا يمكن التراجع.</p>
+  <% if (mergeCandidates.length) { %>
+  <table>
+    <tr><th>مرشحون للدمج</th><th>الهاتف</th><th></th></tr>
+    <% mergeCandidates.forEach(m => { %>
+    <tr><td><a href="/customers/<%= m.id %>">#<%= m.id %> — <%= m.name %></a></td><td dir="ltr"><%= m.phone %></td>
+    <td>
+      <form method="post" action="/customers/<%= customer.id %>/merge" onsubmit="return confirm('تأكيد الدمج النهائي؟ لا يمكن التراجع.');">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <input type="hidden" name="duplicate_id" value="<%= m.id %>">
+        <input name="reason" required placeholder="سبب الدمج (إلزامي)" style="width:12rem">
+        <label style="white-space:normal"><input type="checkbox" name="confirm" value="yes" style="width:auto" required> أؤكد الدمج</label>
+        <button class="btn danger sm">دمج هنا</button>
+      </form>
+    </td></tr>
+    <% }) %>
+  </table>
+  <% } else { %><p class="muted">لا يوجد عملاء بنفس الاسم أو رقم يطابق بعد التطبيع.</p><% } %>
+  <form method="post" action="/customers/<%= customer.id %>/merge" class="mt" onsubmit="return confirm('تأكيد الدمج النهائي؟ لا يمكن التراجع.');">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="form-row">
+      <div><label>رقم ملف العميل المكرر (ID)</label><input name="duplicate_id" inputmode="numeric" required></div>
+      <div><label>سبب الدمج (إلزامي)</label><input name="reason" required></div>
+      <div><label style="white-space:normal"><input type="checkbox" name="confirm" value="yes" style="width:auto" required> أؤكد الدمج النهائي</label></div>
+    </div>
+    <button class="btn danger sm">دمج في هذا العميل</button>
+  </form>
+</div>
+<% } %>
 <%- include('../partials/bottom') %>

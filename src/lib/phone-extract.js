@@ -31,4 +31,14 @@ function extractEgyptianMobiles(text) {
 }
 function phoneVariants(local) { const n = local.slice(1); return [local, '20' + n, '+20' + n, '0020' + n]; }
 function senderDigits(s) { const d = toAscii(s).replace(/[^0-9]/g, ''); return parseDigits(d) ? '20' + parseDigits(d).slice(1) : d; }
-module.exports = { toAscii, extractEgyptianMobiles, phoneVariants, senderDigits };
+// التطبيع الموحد للموبايل المصري: أي صيغة (010 / +20 / 0020 / أرقام عربية أو فارسية) تُرجع 01XXXXXXXXX أو null.
+// تُستخدم في كل مسارات الكتابة (يدوي/شيت/واتساب) — لا تُعرّف نسخة أخرى في مكان آخر.
+function normalizeEgPhone(v) {
+  let d = toAscii(v).replace(/[^0-9+]/g, '');
+  if (d.startsWith('+')) d = d.slice(1);
+  const m = parseDigits(d);
+  if (m) return m;
+  if (/^1[0125]\d{8}$/.test(d)) return '0' + d; // صيغة بلا صفر البداية
+  return null;
+}
+module.exports = { toAscii, extractEgyptianMobiles, phoneVariants, senderDigits, normalizeEgPhone };
