@@ -24,14 +24,14 @@ async function ingestWhatsAppLead({ phone, name, text, courseId }, req, client) 
     const setting=(await c.query("SELECT value FROM settings WHERE key='lead_distribution_enabled'")).rows[0];
     let target=null;
     if(!setting || !['false','0'].includes(String(setting.value))){
-      target=(await c.query(`SELECT u.id FROM users u WHERE u.active=true
-        AND (u.role IN ('sales_staff','sales_team_leader') OR u.extra_roles && ARRAY['sales_staff','sales_team_leader']::text[])
-        AND EXISTS(SELECT 1 FROM staff_presence sp WHERE sp.user_id=u.id AND sp.work_date=current_date AND sp.present=true)
-        ORDER BY (SELECT count(*) FROM leads l WHERE l.assigned_to=u.id AND l.status IN ('new','no_answer','interested','need_follow_up')),u.id LIMIT 1`)).rows[0];
-      if(target){
-        await c.query('UPDATE leads SET assigned_to=$1,assigned_at=now() WHERE id=$2',[target.id,leadId]);
-        await c.query("INSERT INTO lead_assignments(lead_id,to_user_id,reason) VALUES($1,$2,'إسناد تلقائي عند الإنشاء')",[leadId,target.id]);
-        await c.query("INSERT INTO notifications(user_id,type,title,body,link) VALUES($1,'lead_assigned','عميل جديد أُسند إليك','تم إسناد عميل جديد إليك تلقائيًا.',$2)",[target.id,'/leads/'+leadId]);
+      const { presentSalesStaff, afterCutoff } = require('../../lib/distribute');
+      if(await afterCutoff(c)){
+        target=(await presentSalesStaff(c))[0]||null;
+        if(target){
+          await c.query('UPDATE leads SET assigned_to=$1,assigned_at=now() WHERE id=$2',[target.id,leadId]);
+          await c.query("INSERT INTO lead_assignments(lead_id,to_user_id,reason) VALUES($1,$2,'إسناد تلقائي عند الإنشاء بعد وقت التوزيع')",[leadId,target.id]);
+          await c.query("INSERT INTO notifications(user_id,type,title,body,link) VALUES($1,'lead_assigned','عميل جديد أُسند إليك','تم إسناد عميل جديد إليك تلقائيًا.',$2)",[target.id,'/leads/'+leadId]);
+        }
       }
     }
     return {customerId,leadId,autoAssigned:!!target};
