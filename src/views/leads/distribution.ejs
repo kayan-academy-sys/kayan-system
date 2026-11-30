@@ -7,11 +7,12 @@
     <form method="post" action="/leads/distribution/presence">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <table>
-        <tr><th>الموظف</th><th>الدور</th><th>حمل العملاء الحالي</th><th>حاضر اليوم</th></tr>
+        <tr><th>الموظف</th><th>الدور</th><th>استلم هذا الشهر</th><th>حمل العملاء الحالي</th><th>حاضر اليوم</th></tr>
         <% allSales.forEach(u => { %>
         <tr>
           <td><%= u.name %></td>
           <td><span class="badge <%= u.role==='sales_team_leader'?'orange':'teal' %>"><%= u.role==='sales_team_leader'?'تيم ليدر':'مبيعات' %></span></td>
+          <td><%= u.received %></td>
           <td><%= u.load %></td>
           <td><input type="checkbox" name="present" value="<%= u.id %>" style="width:auto" <%= u.present ? 'checked' : '' %>></td>
         </tr>
