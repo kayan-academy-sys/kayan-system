@@ -43,7 +43,7 @@ jobs:
     needs: backup
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: test
           POSTGRES_DB: kayan_restore
@@ -65,7 +65,7 @@ jobs:
           F=$(ls -t backups/kayan-*.dump.gpg | head -1)
           echo "$BACKUP_PASSPHRASE" | gpg --batch --yes --passphrase-fd 0 \
             --decrypt --output "${F%.gpg}" "$F"
-          pg_restore -d "$RESTORE_URL" --no-owner --if-exists --clean "${F%.gpg}"
+          pg_restore -d "$RESTORE_URL" --no-owner --no-privileges --if-exists --clean "${F%.gpg}"
           psql "$RESTORE_URL" -c "SELECT count(*) FROM users;"
       - name: Mark restore_test=true in backup_log
         continue-on-error: true
