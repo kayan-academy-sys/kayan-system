@@ -27,7 +27,7 @@ router.get('/', async (req, res) => {
 
 router.get('/new', requireCap('orders.create'), async (req, res) => {
   const lead = req.query.lead_id ? (await q(`SELECT l.*, c.name AS customer_name, c.phone AS customer_phone, co.name AS course_name FROM leads l JOIN customers c ON c.id=l.customer_id LEFT JOIN courses co ON co.id=l.course_id WHERE l.id=$1`, [req.query.lead_id])).rows[0] : null;
-  if (lead && !can(req.user.roles,'leads.view.all') && lead.assigned_to !== req.user.id) return res.status(403).render('error',{title:'غير مسموح',message:'العميل يخص موظف مبيعات آخر.'});
+  if (lead && !can(req.user.roles,'leads.view.all') && lead.assigned_to !== req.user.id && !(lead.assigned_to === null && lead.created_by === req.user.id)) return res.status(403).render('error',{title:'غير مسموح',message:'العميل يخص موظف مبيعات آخر.'});
   const courses = (await q(`SELECT * FROM courses WHERE status='active' ORDER BY name`)).rows;
   const packages = (await q(`SELECT p.*, (SELECT json_agg(pc.course_id) FROM package_courses pc WHERE pc.package_id=p.id) AS course_ids,
     (SELECT json_agg(c.name) FROM package_courses pc JOIN courses c ON c.id=pc.course_id WHERE pc.package_id=p.id) AS course_names
@@ -48,7 +48,7 @@ router.post('/', requireCap('orders.create'), async (req, res) => {
       if (lead_id) {
         leadRow = (await c.query('SELECT l.*, cu.id AS cid FROM leads l JOIN customers cu ON cu.id=l.customer_id WHERE l.id=$1 FOR UPDATE OF l', [lead_id])).rows[0];
         if (!leadRow) throw Object.assign(new Error('الفرصة غير موجودة.'), { status: 404 });
-        if (!can(req.user.roles,'leads.view.all') && leadRow.assigned_to !== req.user.id) throw Object.assign(new Error('العميل يخص موظف مبيعات آخر.'),{status:403});
+        if (!can(req.user.roles,'leads.view.all') && leadRow.assigned_to !== req.user.id && !(leadRow.assigned_to === null && leadRow.created_by === req.user.id)) throw Object.assign(new Error('العميل يخص موظف مبيعات آخر.'),{status:403});
         customerId = leadRow.customer_id;
       } else {
         if (!customer_name || !customer_phone) throw Object.assign(new Error('بيانات العميل إلزامية.'), { status: 400 });
