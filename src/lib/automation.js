@@ -125,7 +125,14 @@ async function groupFullnessAlerts() {
   });
 }
 
-const JOBS = { followup_reminders: followupReminders, reassign_stale_leads: reassignStaleLeads, installment_alerts: installmentAlerts, group_fullness: groupFullnessAlerts };
+// 5) التوزيع اليومي: بعد 4 م (القاهرة) كل عميل منتظر بلا مسؤول يُوزَّع على الحاضرين. آمن للتكرار.
+async function dailyLeadDistribution() {
+  const { distributeLeads, afterCutoff } = require('./distribute');
+  if (!(await afterCutoff())) return { skipped: 'before_cutoff' };
+  return runJob('daily_lead_distribution', async () => distributeLeads(null, null, 'توزيع يومي'));
+}
+
+const JOBS = { daily_lead_distribution: dailyLeadDistribution, followup_reminders: followupReminders, reassign_stale_leads: reassignStaleLeads, installment_alerts: installmentAlerts, group_fullness: groupFullnessAlerts };
 
 async function runAll() {
   const results = {};

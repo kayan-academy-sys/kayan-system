@@ -77,6 +77,8 @@ test('session postpone preserves original; attendance recorded once per student'
 
 test('whatsapp webhook ingests and distributes; cron endpoint protected', async () => {
   const { supertest, app } = require('./helpers');
+  // التوزيع الفوري عند الوصول صار بعد وقت التوزيع اليومي فقط، فنجعل الوقت 00:00 ليكون الاختبار بعده دائمًا
+  await q(`INSERT INTO settings(key,value) VALUES ('lead_distribution_time','"00:00"'::jsonb) ON CONFLICT (key) DO UPDATE SET value='"00:00"'::jsonb`);
   await q(`INSERT INTO staff_presence (user_id, work_date, present) VALUES ($1, current_date, TRUE) ON CONFLICT (user_id, work_date) DO UPDATE SET present=TRUE`, [users.sales2]);
   const noAuth = await supertest(app).post('/api/webhooks/whatsapp').send({ phone: '01099999999', name: 'واتساب', text: 'عايز أسأل' });
   assert.equal(noAuth.status, 401);
@@ -89,4 +91,5 @@ test('whatsapp webhook ingests and distributes; cron endpoint protected', async 
   assert.equal(cronNoAuth.status, 401);
   const cronOk = await supertest(app).post('/api/cron/run').set('x-cron-secret', 'test-cron');
   assert.equal(cronOk.status, 200);
+  await q(`DELETE FROM settings WHERE key='lead_distribution_time'`);
 });
