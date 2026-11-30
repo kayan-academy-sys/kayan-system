@@ -140,6 +140,26 @@ async function runAll() {
   return results;
 }
 
+// تشغيل كسول: على استضافة تنام، أول طلب بعد 4 م (أي دخول أو فتح صفحة أو سحب شيت) يشغّل التوزيع اليومي.
+// بلا ping خارجي. محمي بحد أدنى 2 دقيقة بين محاولتين وبمنع التكرار المتزامن. لا يعمل إن لم يصحُ الخادم أصلًا.
+let lazyLast = 0, lazyBusy = false;
+async function lazyDailyDistribution(force) {
+  const now = Date.now();
+  if (lazyBusy || (!force && now - lazyLast < 2 * 60 * 1000)) return;
+  lazyLast = now; lazyBusy = true;
+  try {
+    const { afterCutoff } = require('./distribute');
+    if (!(await afterCutoff())) return;
+    const { rows } = await q(`SELECT count(*)::int AS n FROM leads WHERE assigned_to IS NULL AND status='new'`);
+    if (rows[0].n > 0) await dailyLeadDistribution();
+  } catch (e) { console.error('lazy distribution failed', e.message); }
+  finally { lazyBusy = false; }
+}
+function lazyMiddleware(req, res, next) {
+  if (!req.path.startsWith('/static') && req.path !== '/health') lazyDailyDistribution().catch(() => {});
+  next();
+}
+
 let timer = null;
 function startScheduler() {
   if (timer) return;
@@ -150,4 +170,4 @@ function startScheduler() {
   console.log('automation scheduler started (15 min interval)');
 }
 
-module.exports = { JOBS, runAll, runJob, startScheduler };
+module.exports = { JOBS, runAll, runJob, startScheduler, lazyDailyDistribution, lazyMiddleware, lazyReset: () => { lazyLast = 0; } };

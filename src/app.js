@@ -46,6 +46,7 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
 app.get('/health', (req, res) => res.json({ ok: true, uptime: process.uptime() }));
 
 if (process.env.DEMO_LOGIN_TOKEN) app.use('/demo-login', require('./routes/demo-login'));
+app.use(require('./lib/automation').lazyMiddleware);
 app.use(loadUser);
 
 // Webhook واتساب ونقطة cron لا يحتاجان CSRF (محميان بأسرار خاصة)
