@@ -94,6 +94,7 @@ router.get('/distribution', requireCap('leads.assign'), async (req, res) => {
   const staff = await presentSalesStaff();
   const allSales = (await q(`SELECT u.id, u.name, u.role,
     (SELECT present FROM staff_presence sp WHERE sp.user_id=u.id AND sp.work_date=current_date) AS present,
+    (SELECT count(*) FROM lead_assignments la WHERE la.to_user_id=u.id AND (la.created_at AT TIME ZONE 'Africa/Cairo') >= date_trunc('month', now() AT TIME ZONE 'Africa/Cairo')) AS received,
     (SELECT count(*) FROM leads l WHERE l.assigned_to=u.id AND l.status IN ('new','no_answer','interested','need_follow_up')) AS load
     FROM users u WHERE (u.role IN ('sales_staff','sales_team_leader') OR u.extra_roles && ARRAY['sales_staff','sales_team_leader']::text[]) AND u.active=TRUE ORDER BY u.name`)).rows;
   const unassigned = (await q(`SELECT l.id, c.name AS customer_name, c.phone, co.name AS course_name, l.created_at FROM leads l JOIN customers c ON c.id=l.customer_id LEFT JOIN courses co ON co.id=l.course_id WHERE l.assigned_to IS NULL AND l.status='new' ORDER BY l.id`)).rows;
