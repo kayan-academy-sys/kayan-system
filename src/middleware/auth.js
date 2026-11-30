@@ -15,6 +15,10 @@ async function loadUser(req, res, next) {
     const versionOk = u && (req.session.sessionVersion == null || u.session_version === req.session.sessionVersion);
     if (u && u.active && versionOk) {
       if (req.session.sessionVersion == null) req.session.sessionVersion = u.session_version;
+      // جلسة منزلقة: نجدد الكوكي مرة كل ساعة تقريبًا للمستخدم النشط، فلا يُطرد في منتصف يوم العمل.
+      // الخامل أكثر من 12 ساعة تنتهي جلسته كما كان، وإبطال session_version يعمل فورًا كما هو.
+      const hourBucket = Math.floor(Date.now() / 3600000);
+      if (req.session.t !== hourBucket) req.session.t = hourBucket;
       req.user = u;
       req.user.roles=rolesOf(req.user);
       res.locals.user = u;
