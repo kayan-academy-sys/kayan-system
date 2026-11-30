@@ -114,3 +114,20 @@ test('manual distribute with nobody present moves nothing', async () => {
   await withCsrf('post', '/leads/distribution/run', {});
   assert.equal(await owner(a.id), null);
 });
+
+test('lazy trigger: the first page request after the daily time distributes the waiting leads, once, with no scheduler', async () => {
+  const { lazyDailyDistribution } = require('../src/lib/automation');
+  await setTime(BEFORE); await present(users.sales1, users.sales2);
+  const ids = []; for (let i = 0; i < 4; i++) ids.push((await wa()).id);
+  await lazyDailyDistribution(true); // قبل الوقت: لا شيء
+  assert.equal(await owner(ids[0]), null);
+  await setTime(AFTER); require('../src/lib/automation').lazyReset();
+  const r = await supertest(app).get('/login'); // أي طلب يوقظ الخادم
+  assert.equal(r.status, 200);
+  for (let i = 0; i < 40 && (await owner(ids[0])) === null; i++) await new Promise(s => setTimeout(s, 50));
+  const c = await counts();
+  assert.equal(c[users.sales1], 2); assert.equal(c[users.sales2], 2);
+  const runs = (await q(`SELECT count(*)::int n FROM job_runs WHERE job='daily_lead_distribution'`)).rows[0].n;
+  await supertest(app).get('/login'); await new Promise(s => setTimeout(s, 300));
+  assert.equal((await q(`SELECT count(*)::int n FROM job_runs WHERE job='daily_lead_distribution'`)).rows[0].n, runs); // لا تكرار
+});

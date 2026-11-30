@@ -45,6 +45,7 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
 // مسار صحة خفيف لـ Render healthCheck — لا يحتاج قاعدة بيانات حتى لا يفشل الإقلاع
 app.get('/health', (req, res) => res.json({ ok: true, uptime: process.uptime() }));
 
+app.use(require('./lib/automation').lazyMiddleware);
 app.use(loadUser);
 
 // Webhook واتساب ونقطة cron لا يحتاجان CSRF (محميان بأسرار خاصة)
