@@ -8,7 +8,7 @@
       <tr><th>الهاتف</th><td dir="ltr"><%= lead.customer_phone %></td></tr>
       <tr><th>الكورس</th><td><%= lead.course_name || 'غير محدد' %></td></tr>
       <tr><th>المصدر</th><td><%= L.leadSource[lead.source] %></td></tr>
-      <tr><th>الحالة</th><td><span class="badge <%= lead.status.startsWith('booked')?'green':lead.status==='closed_lost'?'red':'teal' %>"><%= L.leadStatus[lead.status] %></span></td></tr>
+      <tr><th>الحالة</th><td><span class="badge <%= L.leadStatusTone[lead.status] || 'gray' %>"><%= L.leadStatus[lead.status] %> <span style="font-weight:400;opacity:.8;font-size:10px"><%= L.leadStatusEn[lead.status] %></span></span></td></tr>
       <% if (lead.interest_score) { %><tr><th>درجة الاهتمام</th><td><%= lead.interest_score %>/10</td></tr><% } %>
       <% if (lead.lost_reason) { %><tr><th>سبب الخسارة</th><td><%= lead.lost_reason %></td></tr><% } %>
       <tr><th>المسند إليه</th><td><%= lead.assigned_name || 'غير مسند' %></td></tr>
@@ -37,8 +37,7 @@
       </div>
       <div class="form-row">
         <div><label>تغيير الحالة إلى</label><select name="status"><option value="">بدون تغيير</option>
-          <option value="no_answer">لا يرد</option><option value="interested">مهتم</option>
-          <option value="need_follow_up">يحتاج متابعة</option><option value="closed_lost">خسرنا العميل</option></select></div>
+          <% L.leadStatusList.forEach(st => { %><option value="<%= st.key %>"><%= st.ar %> · <%= st.en %></option><% }) %></select></div>
         <div><label>درجة الاهتمام (1-10، اختياري)</label><input type="number" name="interest_score" min="1" max="10"></div>
         <div><label>سبب الخسارة (عند خسارة العميل)</label><input name="lost_reason"></div>
       </div>

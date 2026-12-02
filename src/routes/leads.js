@@ -6,6 +6,7 @@ const { can } = require('../lib/permissions');
 const { autoAssign, distributeLeads, presentSalesStaff } = require('../lib/distribute');
 const { FRESH_SQL, freshLeadsCount, invalidateFreshLeads } = require('../lib/fresh-leads');
 const { addEvent } = require('../lib/customer-events');
+const { ACTIVE_SQL, WON_SQL, LOST_SQL, isValid: isValidStatus } = require('../lib/lead-status');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -25,7 +26,7 @@ router.get('/', requireCap('leads.view.all', 'leads.view.own'), async (req, res)
   if (req.query.source) { params.push(req.query.source); filters.push(`l.source=$${params.length}`); }
   if (req.query.assigned) { params.push(req.query.assigned); filters.push(`l.assigned_to=$${params.length}`); }
   if (req.query.q) { params.push('%' + req.query.q.trim() + '%'); filters.push(`(c.name ILIKE $${params.length} OR c.phone ILIKE $${params.length})`); }
-  if (req.query.followup === 'due') { filters.push(`l.next_follow_up_at IS NOT NULL AND l.next_follow_up_at <= now() AND l.status IN ('new','no_answer','interested','need_follow_up')`); }
+  if (req.query.followup === 'due') { filters.push(`l.next_follow_up_at IS NOT NULL AND l.next_follow_up_at <= now() AND l.status IN (${ACTIVE_SQL})`); }
   // «فريش ليدز»: لسه محدش سجّل عليها مكالمة
   if (req.query.fresh === '1') { filters.push(FRESH_SQL); }
   const MONTH_EXPR = `to_char(l.created_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM')`;
@@ -38,12 +39,14 @@ router.get('/', requireCap('leads.view.all', 'leads.view.own'), async (req, res)
   const curMonth = (await q(`SELECT to_char(now() AT TIME ZONE 'Africa/Cairo', 'YYYY-MM') AS m`)).rows[0].m;
   let month = String(req.query.month || '');
   if (month !== 'all' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) month = req.query.q ? 'all' : curMonth;
+  // «فريش ليدز» قائمة مفتوحة مش شهرية: من غير تحديد شهر، اعرض كل الشهور
+  if (req.query.fresh === '1' && !req.query.month) month = 'all';
   let where = baseWhere; const qParams = baseParams.slice();
   if (month !== 'all') { qParams.push(month); where += ` AND ${MONTH_EXPR}=$${qParams.length}`; }
   const { rows } = await q(`
     SELECT l.*, c.name AS customer_name, c.phone AS customer_phone, co.name AS course_name, u.name AS assigned_name,
       ${MONTH_EXPR} AS month_key,
-      (l.next_follow_up_at IS NOT NULL AND l.next_follow_up_at <= now() AND l.status IN ('new','no_answer','interested','need_follow_up')) AS followup_due
+      (l.next_follow_up_at IS NOT NULL AND l.next_follow_up_at <= now() AND l.status IN (${ACTIVE_SQL})) AS followup_due
     FROM leads l JOIN customers c ON c.id=l.customer_id
     LEFT JOIN courses co ON co.id=l.course_id LEFT JOIN users u ON u.id=l.assigned_to
     ${where} ORDER BY month_key DESC, followup_due DESC, l.id DESC`, qParams);
@@ -106,7 +109,7 @@ router.get('/distribution', requireCap('leads.assign'), async (req, res) => {
   const allSales = (await q(`SELECT u.id, u.name, u.role,
     (SELECT present FROM staff_presence sp WHERE sp.user_id=u.id AND sp.work_date=current_date) AS present,
     (SELECT count(*) FROM lead_assignments la WHERE la.to_user_id=u.id AND (la.created_at AT TIME ZONE 'Africa/Cairo') >= date_trunc('month', now() AT TIME ZONE 'Africa/Cairo')) AS received,
-    (SELECT count(*) FROM leads l WHERE l.assigned_to=u.id AND l.status IN ('new','no_answer','interested','need_follow_up')) AS load
+    (SELECT count(*) FROM leads l WHERE l.assigned_to=u.id AND l.status IN (${ACTIVE_SQL})) AS load
     FROM users u WHERE (u.role IN ('sales_staff','sales_team_leader') OR u.extra_roles && ARRAY['sales_staff','sales_team_leader']::text[]) AND u.active=TRUE ORDER BY u.name`)).rows;
   const unassigned = (await q(`SELECT l.id, c.name AS customer_name, c.phone, co.name AS course_name, l.created_at FROM leads l JOIN customers c ON c.id=l.customer_id LEFT JOIN courses co ON co.id=l.course_id WHERE l.assigned_to IS NULL AND l.status='new' ORDER BY l.id`)).rows;
   res.render('leads/distribution', { title: 'توزيع العملاء', nav: 'dist', allSales, unassigned, presentCount: staff.length, msg: req.query.msg || null });
@@ -136,7 +139,7 @@ router.get('/monitor', requireCap('leads.monitor'), async (req, res) => {
     SELECT u.id, u.name, u.role,
       count(l.id) FILTER (WHERE l.status NOT IN ('closed_lost','booked_cash','booked_installment')) AS active_leads,
       count(l.id) FILTER (WHERE l.status='new') AS new_leads,
-      count(l.id) FILTER (WHERE l.next_follow_up_at IS NOT NULL AND l.next_follow_up_at < now() AND l.status IN ('new','no_answer','interested','need_follow_up')) AS overdue,
+      count(l.id) FILTER (WHERE l.next_follow_up_at IS NOT NULL AND l.next_follow_up_at < now() AND l.status IN (${ACTIVE_SQL})) AS overdue,
       count(l.id) FILTER (WHERE l.status IN ('booked_cash','booked_installment')) AS booked
     FROM users u LEFT JOIN leads l ON l.assigned_to=u.id
     WHERE (u.role IN ('sales_staff','sales_team_leader') OR u.extra_roles && ARRAY['sales_staff','sales_team_leader']::text[]) AND u.active=TRUE
@@ -177,7 +180,8 @@ router.post('/:id/activity', requireCap('leads.edit'), async (req, res) => {
   if (score !== null && (score < 1 || score > 10)) {
     return res.status(400).render('error', { title: 'قيمة غير صالحة', message: 'درجة الاهتمام يجب أن تكون بين 1 و 10.' });
   }
-  const validStatus = ['new','no_answer','interested','need_follow_up','closed_lost'];
+  // كل حالات الشيت المعتمدة (المصدر: lib/lead-status)
+  const validStatus = require('../lib/lead-status').STATUS.map(x => x.key);
   await tx(async (c) => {
     await c.query('INSERT INTO lead_activities (lead_id, user_id, type, result, notes, next_follow_up_at) VALUES ($1,$2,$3,$4,$5,$6)',
       [lead.id, req.user.id, ['call','note','follow_up'].includes(type) ? type : 'call', result || null, notes || null, next_follow_up_at || null]);

@@ -1,8 +1,10 @@
+const LS = require('./lead-status');
+
 module.exports = {
-  leadStatus: {
-    new: 'جديد', no_answer: 'لا يرد', interested: 'مهتم', need_follow_up: 'يحتاج متابعة',
-    closed_lost: 'خسرنا العميل', booked_cash: 'حجز نقدي', booked_installment: 'حجز بالتقسيط'
-  },
+  leadStatus: Object.fromEntries(LS.STATUS.map(x => [x.key, x.ar])),
+  leadStatusEn: Object.fromEntries(LS.STATUS.map(x => [x.key, x.en])),
+  leadStatusTone: Object.fromEntries(LS.STATUS.map(x => [x.key, x.tone])),
+  leadStatusList: LS.STATUS,
   leadSource: { whatsapp: 'واتساب', facebook: 'فيسبوك', instagram: 'إنستجرام', tiktok: 'تيك توك', website: 'الموقع', manual: 'إدخال يدوي', other: 'أخرى' },
   groupStatus: { draft: 'مسودة', open: 'متاحة للحجز', nearly_full: 'قاربت على الاكتمال', full: 'مكتملة', running: 'جارية', finished: 'منتهية', cancelled: 'ملغاة' },
   sessionStatus: { scheduled: 'مجدولة', done: 'تمت', postponed: 'مؤجلة', cancelled: 'ملغاة' },

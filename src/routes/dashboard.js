@@ -3,6 +3,7 @@ const { q } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { can } = require('../lib/permissions');
 const { FRESH_SQL } = require('../lib/fresh-leads');
+const { ACTIVE_SQL, WON_SQL, LOST_SQL } = require('../lib/lead-status');
 
 const router = express.Router();
 
@@ -17,10 +18,10 @@ router.get('/', requireAuth, async (req, res) => {
     const params = ownOnly ? [req.user.id] : [];
     data.leads = await one(`SELECT
       count(*) FILTER (WHERE l.status='new') AS new_leads,
-      count(*) FILTER (WHERE l.status NOT IN ('closed_lost','booked_cash','booked_installment')) AS active_leads,
+      count(*) FILTER (WHERE l.status NOT IN (${WON_SQL},${LOST_SQL})) AS active_leads,
       count(*) FILTER (WHERE ${FRESH_SQL}) AS fresh_leads,
-      count(*) FILTER (WHERE l.next_follow_up_at IS NOT NULL AND l.next_follow_up_at < now() AND l.status IN ('new','no_answer','interested','need_follow_up')) AS overdue_followups,
-      count(*) FILTER (WHERE l.status IN ('booked_cash','booked_installment') AND l.updated_at::date=current_date) AS bookings_today
+      count(*) FILTER (WHERE l.next_follow_up_at IS NOT NULL AND l.next_follow_up_at < now() AND l.status IN (${ACTIVE_SQL})) AS overdue_followups,
+      count(*) FILTER (WHERE l.status IN (${WON_SQL}) AND l.updated_at::date=current_date) AS bookings_today
       FROM leads l WHERE TRUE ${scope}`, params);
   }
   if (can(role, 'payments.view') || can(role, 'payments.create')) {

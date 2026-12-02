@@ -1,9 +1,10 @@
 const { q } = require('../db');
 const { can } = require('./permissions');
+const { ACTIVE_SQL } = require('./lead-status');
 
 // «فريش» = ليد لسه مفتوح ومحدش سجّل عليه مكالمة.
 // أول مكالمة تتسجل على الليد، يخرج من العدّاد تلقائيًا (حسب اتفاق محمد).
-const FRESH_SQL = `l.status IN ('new','no_answer','interested','need_follow_up')
+const FRESH_SQL = `l.status IN (${ACTIVE_SQL})
   AND NOT EXISTS (SELECT 1 FROM lead_activities a WHERE a.lead_id=l.id AND a.type='call')`;
 
 const cache = new Map(); // userId -> { n, at }

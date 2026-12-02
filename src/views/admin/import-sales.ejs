@@ -1,0 +1,109 @@
+<%- include('../partials/top', {title, nav:'admin'}) %>
+<div class="card">
+  <h2>استيراد شيت المبيعات (Excel)</h2>
+  <p class="muted">ارفع شيت المبيعات زي ما هو. النظام يقرأ كل التابات، يحوّل كل صف لعميل + فرصة للشهر، ويحوّل أعمدة <b>call 1..6</b> و<b>متابعة</b> لأحداث في تايم لاين العميل. الأرقام المتكررة بين الشهور تتربط بنفس العميل، وإعادة رفع نفس الشيت ما تكررش حاجة.</p>
+  <% if (error) { %><div class="alert" style="background:#fdeae8;color:#b3261e"><%= error %></div><% } %>
+  <form method="post" action="/admin/import-sales" id="impForm">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input type="hidden" name="file_b64" id="fileB64">
+    <div class="form-row">
+      <div><label>ملف الإكسل</label><input type="file" id="fileInput" accept=".xlsx" required></div>
+      <div><label>الوضع</label>
+        <select name="mode" id="modeSel">
+          <option value="dry">تجربة فقط (مفيش كتابة)</option>
+          <option value="commit">استيراد فعلي</option>
+        </select>
+      </div>
+      <div><label>للكتابة: اكتب IMPORT</label><input name="confirm" placeholder="IMPORT"></div>
+    </div>
+    <button class="btn orange">ابدأ</button>
+    <span class="muted" id="impStatus" style="font-size:12px"></span>
+  </form>
+</div>
+
+<% if (report) { %>
+<div class="card">
+  <h2><%= mode === 'commit' ? 'نتيجة الاستيراد' : 'تقرير التجربة (مفيش أي كتابة)' %></h2>
+  <div class="grid c4" style="gap:8px">
+    <div class="stat"><div class="num"><%= report.stats.rows %></div><div class="lbl">صفوف في الشيت</div></div>
+    <div class="stat"><div class="num"><%= report.stats.rowsWithPhone %></div><div class="lbl">صفوف برقم صالح</div></div>
+    <div class="stat orange"><div class="num"><%= report.stats.rowsWithoutPhone %></div><div class="lbl">صفوف بدون رقم (هتتخطى)</div></div>
+    <div class="stat"><div class="num"><%= report.stats.uniquePhones %></div><div class="lbl">عملاء مختلفين (بالرقم)</div></div>
+    <div class="stat"><div class="num"><%= report.stats.callCells %></div><div class="lbl">خلايا مكالمات</div></div>
+    <div class="stat"><div class="num"><%= report.stats.datedEvents %></div><div class="lbl">أحداث بتاريخ</div></div>
+    <div class="stat"><div class="num"><%= report.stats.undatedEvents %></div><div class="lbl">أحداث بدون تاريخ (تاخد شهر التاب)</div></div>
+    <div class="stat"><div class="num"><%= report.stats.duplicatePhones %></div><div class="lbl">صفوف لعميل متكرر</div></div>
+  </div>
+  <% if (report.dateRange.from) { %>
+  <p class="muted mt">أقدم حدث: <%= report.dateRange.from %> — أحدث حدث: <%= report.dateRange.to %></p>
+  <% } %>
+
+  <h3 style="margin-top:16px">الحالات اللي هتتسجل</h3>
+  <div class="flex" style="gap:6px;flex-wrap:wrap">
+    <% report.statusRows.forEach(s => { %>
+      <span class="badge <%= s.tone %>"><%= s.ar %> · <%= s.en %> (<%= s.n %>)</span>
+    <% }) %>
+  </div>
+
+  <h3 style="margin-top:16px">مصادر العملاء</h3>
+  <div class="flex" style="gap:6px;flex-wrap:wrap">
+    <% report.channelRows.forEach(c => { %><span class="badge gray"><%= c.k %> (<%= c.n %>)</span><% }) %>
+  </div>
+
+  <h3 style="margin-top:16px">التابات</h3>
+  <table>
+    <tr><th>التاب</th><th>السنة</th><th>الشهر</th><th>صفوف</th></tr>
+    <% report.months.forEach(m => { %>
+      <tr><td><%= m.sheet %></td><td><%= m.year || '—' %></td><td><%= m.month || '—' %></td><td><%= m.rows %></td></tr>
+    <% }) %>
+  </table>
+
+  <h3 style="margin-top:16px">صفوف هتتخطى (<%= report.skippedTotal %>)</h3>
+  <% if (report.skipped.length) { %>
+  <table>
+    <tr><th>التاب</th><th>الصف</th><th>الاسم</th><th>السبب</th></tr>
+    <% report.skipped.forEach(s => { %><tr><td><%= s.sheet %></td><td><%= s.row %></td><td><%= s.name %></td><td class="muted"><%= s.reason %></td></tr><% }) %>
+  </table>
+  <p class="muted" style="font-size:12px">معروض أول <%= report.skipped.length %> صف بس.</p>
+  <% } else { %><p class="muted">مفيش صفوف متخطّاة.</p><% } %>
+</div>
+<% } %>
+
+<% if (result) { %>
+<div class="card">
+  <h2>اللي اتكتب فعلًا</h2>
+  <table>
+    <tr><th>عملاء جدد</th><td><%= result.customersCreated %></td></tr>
+    <tr><th>عملاء موجودين اتربطوا</th><td><%= result.customersMatched %></td></tr>
+    <tr><th>فرص جديدة</th><td><%= result.leadsCreated %></td></tr>
+    <tr><th>فرص محدّثة (استيراد سابق)</th><td><%= result.leadsUpdated %></td></tr>
+    <tr><th>أحداث تايم لاين</th><td><%= result.eventsCreated %></td></tr>
+    <tr><th>أحداث تاريخ الملكية</th><td><%= result.ownerEvents %></td></tr>
+    <tr><th>كورسات مش موجودة في النظام</th><td class="muted"><%= (result.coursesMissing || []).join(' · ') || '—' %></td></tr>
+  </table>
+</div>
+<% } %>
+
+<script>
+(function(){
+  var form = document.getElementById('impForm');
+  if (!form) return;
+  form.addEventListener('submit', function(e){
+    var input = document.getElementById('fileInput');
+    var hidden = document.getElementById('fileB64');
+    var status = document.getElementById('impStatus');
+    if (hidden.value) return; // اتملأ قبل كده
+    if (!input.files.length) return;
+    e.preventDefault();
+    status.textContent = 'جاري قراءة الملف...';
+    var reader = new FileReader();
+    reader.onload = function(){
+      hidden.value = String(reader.result).split(',')[1] || '';
+      status.textContent = 'جاري الرفع...';
+      form.submit();
+    };
+    reader.readAsDataURL(input.files[0]);
+  });
+})();
+</script>
+<%- include('../partials/bottom') %>

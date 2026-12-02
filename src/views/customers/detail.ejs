@@ -5,7 +5,9 @@
     call: ['مكالمة','teal'], note: ['ملاحظة','gray'], follow_up: ['متابعة','orange'], status_change: ['تغيير حالة','orange'],
     assigned: ['إسناد','gray'], order: ['حجز','green'], payment: ['دفعة','green'], enrollment: ['تسجيل','teal'],
     attendance: ['حضور','gray'], group_finished: ['انتهاء مجموعة','green'], collection_issue: ['مشكلة تحصيل','red'],
-    reception_note: ['ملاحظة ريسبشن','orange'], handover: ['تسليم ملف','gray'], import: ['من الشيت','gray']
+    reception_note: ['ملاحظة ريسبشن','orange'], handover: ['تسليم ملف','gray'], import: ['من الشيت','gray'],
+    lead_created: ['فرصة جديدة','teal'], note_positive: ['ملاحظة إيجابية','green'], note_negative: ['ملاحظة سلبية','red'],
+    issue: ['مشكلة','red'], contact: ['تواصل','orange']
   };
   const kindInfo = (k) => KIND[k] || [k, 'gray'];
   const dt = (d) => d ? new Date(d).toLocaleString('ar-EG', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '—';
@@ -23,7 +25,7 @@
     </div>
     <div class="flex" style="gap:8px;flex-wrap:wrap;align-items:center">
       <% if (st.last_status) { %>
-        <span class="badge <%= st.last_status.startsWith('booked') ? 'green' : st.last_status === 'closed_lost' ? 'red' : st.last_status === 'interested' ? 'orange' : 'teal' %>"><%= L.leadStatus[st.last_status] || st.last_status %></span>
+        <span class="badge <%= L.leadStatusTone[st.last_status] || 'gray' %>"><%= L.leadStatus[st.last_status] || st.last_status %> <span style="font-weight:400;opacity:.8;font-size:10px"><%= L.leadStatusEn[st.last_status] %></span></span>
       <% } %>
       <span class="muted" style="font-size:12px">المسؤول: <b><%= st.owner_name || 'غير مسند' %></b></span>
     </div>
@@ -45,6 +47,25 @@
 </div>
 
 <% if (tab === 'overview') { %>
+<% if (can('customers.note')) { %>
+<div class="card">
+  <h2>سجّل ملاحظة على العميل</h2>
+  <form method="post" action="/customers/<%= customer.id %>/note">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="form-row">
+      <div><label>النوع</label><select name="kind">
+        <option value="contact">تواصل</option>
+        <option value="note_positive">ملاحظة إيجابية</option>
+        <option value="note_negative">ملاحظة سلبية</option>
+        <option value="issue">مشكلة</option>
+      </select></div>
+      <div style="flex:1"><label>الملاحظة</label><input name="text" required placeholder="مثال: خلص المجموعة وطلب المستوى التاني"></div>
+    </div>
+    <button class="btn orange sm">حفظ في التايم لاين</button>
+  </form>
+  <p class="muted" style="font-size:12px;margin:8px 0 0">بتتحفظ بتاريخها واسم اللي كتبها، وتفضل ظاهرة لأي حد يفتح ملف العميل بعد سنين.</p>
+</div>
+<% } %>
 <div class="grid c2">
   <div class="card">
     <h2>بيانات العميل</h2>
@@ -116,7 +137,7 @@
     <% leads.forEach(l => { %>
     <tr>
       <td><%= l.course_name || '—' %></td><td><%= L.leadSource[l.source] %></td>
-      <td><span class="badge <%= l.status.startsWith('booked')?'green':l.status==='closed_lost'?'red':'teal' %>"><%= L.leadStatus[l.status] %></span></td>
+      <td><span class="badge <%= L.leadStatusTone[l.status] || 'gray' %>"><%= L.leadStatus[l.status] %></span></td>
       <td><%= l.assigned_name || '—' %></td>
       <td class="muted"><%= new Date(l.created_at).toLocaleDateString('ar-EG') %></td>
       <td><a class="btn ghost sm" href="/leads/<%= l.id %>">فتح</a></td>

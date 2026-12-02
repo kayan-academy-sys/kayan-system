@@ -4,7 +4,7 @@ const { requireAuth, requireCap } = require('../middleware/auth');
 const { audit } = require('../lib/audit');
 const { can } = require('../lib/permissions');
 const { normalizeEgPhone, phoneVariants } = require('../lib/phone-extract');
-const { timeline, timelineCounts } = require('../lib/customer-events');
+const { timeline, timelineCounts, addEvent } = require('../lib/customer-events');
 
 const router = express.Router();
 router.use(requireAuth, requireCap('customers.view'));
@@ -60,6 +60,23 @@ router.get('/:id', async (req, res) => {
       (SELECT count(*)::int FROM lead_activities a JOIN leads l ON l.id=a.lead_id WHERE l.customer_id=$1 AND a.type='call') AS calls_count,
       (SELECT max(a.created_at) FROM lead_activities a JOIN leads l ON l.id=a.lead_id WHERE l.customer_id=$1 AND a.type='call') AS last_call_at`, [customer.id])).rows[0];
   res.render('customers/detail', { title: 'ملف العميل: ' + customer.name, nav: 'leads', customer, leads, orders, enrollments, mergeCandidates: candidates, canMerge: can(req.user.roles, 'leads.delete'), tab, events, hasMore, counts, summary, kinds, before });
+});
+
+// ملاحظة على ملف العميل من الريسبشن أو السيلز — تتحفظ في التايم لاين وتفضل للأبد
+const NOTE_TITLES = { note_positive: 'ملاحظة إيجابية', note_negative: 'ملاحظة سلبية', issue: 'مشكلة', contact: 'تواصل' };
+
+router.post('/:id/note', requireCap('customers.note'), async (req, res) => {
+  const text = String(req.body.text || '').trim();
+  const kind = Object.hasOwn(NOTE_TITLES, req.body.kind) ? req.body.kind : 'contact';
+  const customer = (await q('SELECT id, name FROM customers WHERE id=$1', [req.params.id])).rows[0];
+  if (!customer) return res.status(404).render('error', { title: 'غير موجود', message: 'العميل غير موجود.' });
+  if (!text) return res.status(400).render('error', { title: 'ملاحظة فارغة', message: 'اكتب نص الملاحظة الأول.' });
+  await addEvent({
+    customerId: customer.id, kind, title: NOTE_TITLES[kind], body: text,
+    actorId: req.user.id, actorName: req.user.name
+  });
+  await audit(req, 'customer_note', 'customer', customer.id, { kind, text: text.slice(0, 200) });
+  res.redirect('/customers/' + customer.id + '?tab=timeline');
 });
 
 router.post('/:id/edit', requireCap('customers.edit'), async (req, res) => {

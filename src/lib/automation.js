@@ -2,6 +2,7 @@
 const { q, pool } = require('../db');
 const { getSetting } = require('./settings');
 const { notify, notifyRole } = require('./notify');
+const { ACTIVE_SQL } = require('./lead-status');
 
 async function runJob(name, fn) {
   const { rows } = await q('INSERT INTO job_runs (job, status) VALUES ($1, $2) RETURNING id', [name, 'success']);
@@ -23,7 +24,7 @@ async function followupReminders() {
     const { rows } = await q(`
       SELECT l.id, l.assigned_to, c.name AS customer_name, l.next_follow_up_at
       FROM leads l JOIN customers c ON c.id=l.customer_id
-      WHERE l.status IN ('new','no_answer','interested','need_follow_up')
+      WHERE l.status IN (${ACTIVE_SQL})
         AND l.next_follow_up_at IS NOT NULL AND l.next_follow_up_at <= now() + interval '6 hours'
         AND l.assigned_to IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id=l.assigned_to AND n.type='follow_up'
@@ -45,11 +46,11 @@ async function reassignStaleLeads() {
       WHERE l.assigned_to IS NOT NULL
         AND l.assigned_at < now() - ($1 || ' days')::interval
         AND NOT (l.status = ANY($2::text[]))
-        AND l.status NOT IN ('booked_cash','booked_installment')
+        AND l.status IN (${ACTIVE_SQL})
         AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.type='reassign_skip' AND n.link=('/leads/'||l.id) AND n.created_at > now() - interval '1 day')
       `, [String(days), exempt]);
     const { rows: staff } = await q(`
-      SELECT u.id, (SELECT count(*) FROM leads l WHERE l.assigned_to=u.id AND l.status IN ('new','no_answer','interested','need_follow_up')) AS load
+      SELECT u.id, (SELECT count(*) FROM leads l WHERE l.assigned_to=u.id AND l.status IN (${ACTIVE_SQL})) AS load
       FROM users u WHERE (u.role IN ('sales_staff','sales_team_leader') OR u.extra_roles && ARRAY['sales_staff','sales_team_leader']::text[]) AND u.active=TRUE
         AND EXISTS (SELECT 1 FROM staff_presence sp WHERE sp.user_id=u.id AND sp.work_date=current_date AND sp.present=TRUE)
       ORDER BY load ASC`);

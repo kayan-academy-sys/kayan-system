@@ -98,6 +98,59 @@ router.post('/users/requests/:id/reject', requireCap('users.manage'), async (req
 });
 
 // سجل المراجعة
+// استيراد شيت المبيعات الحقيقي: تجربة أولًا (dry-run) وبعدها كتابة بتأكيد مكتوب
+const { analyze, commit } = require('../lib/sales-import');
+const LS = require('../lib/lead-status');
+
+function sheetReport(plan) {
+  const dateRange = { from: null, to: null };
+  for (const r of plan.rows) {
+    for (const ev of r.events) {
+      if (!ev.date) continue;
+      if (!dateRange.from || ev.date < dateRange.from) dateRange.from = ev.date;
+      if (!dateRange.to || ev.date > dateRange.to) dateRange.to = ev.date;
+    }
+  }
+  return {
+    months: plan.months,
+    stats: plan.stats,
+    dateRange,
+    statusRows: Object.entries(plan.stats.statuses).map(([k, n]) => ({ key: k, ar: LS.ar(k), en: LS.en(k), tone: LS.tone(k), n })).sort((a, b) => b.n - a.n),
+    channelRows: Object.entries(plan.stats.channels).map(([k, n]) => ({ k, n })).sort((a, b) => b.n - a.n),
+    skipped: plan.skipped.slice(0, 60),
+    skippedTotal: plan.skipped.length,
+    ownerHistory: plan.ownerHistory.length,
+    plannedLeads: plan.rows.length
+  };
+}
+
+router.get('/import-sales', requireCap('data.import'), (req, res) => {
+  res.render('admin/import-sales', { title: 'استيراد شيت المبيعات', nav: 'admin', report: null, result: null, error: null, mode: null });
+});
+
+router.post('/import-sales', requireCap('data.import'), async (req, res) => {
+  const mode = req.body.mode === 'commit' ? 'commit' : 'dry';
+  const b64 = String(req.body.file_b64 || '').replace(/^data:[^,]+,/, '');
+  const render = (extra) => res.render('admin/import-sales', Object.assign({ title: 'استيراد شيت المبيعات', nav: 'admin', report: null, result: null, error: null, mode }, extra));
+  if (!b64) return render({ error: 'مفيش ملف مرفوع. اختار ملف الإكسل الأول.' });
+  let buf;
+  try { buf = Buffer.from(b64, 'base64'); } catch (e) { return render({ error: 'الملف مش صالح.' }); }
+  if (buf.length < 1000) return render({ error: 'الملف صغير جدًا أو مش xlsx.' });
+  let plan;
+  try { plan = analyze(buf); } catch (e) { return render({ error: 'مش عارف أقرأ الملف: ' + e.message }); }
+  if (!plan.rows.length) return render({ error: 'مفيش صفوف فيها أرقام هواتف في الملف ده.' });
+  let result = null;
+  if (mode === 'commit') {
+    if (String(req.body.confirm || '').trim().toUpperCase() !== 'IMPORT') {
+      return render({ report: sheetReport(plan), error: 'الكتابة محتاجة كتابة كلمة IMPORT في خانة التأكيد.' });
+    }
+    const { q, tx } = require('../db');
+    result = await commit(plan, { q, tx, actorId: req.user.id });
+    await audit(req, 'sales_sheet_import', 'system', 'sheet', { rows: plan.stats.rows, leads: result.leadsCreated, events: result.eventsCreated });
+  }
+  res.render('admin/import-sales', { title: 'استيراد شيت المبيعات', nav: 'admin', report: sheetReport(plan), result, error: null, mode });
+});
+
 router.get('/audit', requireCap('audit.view'), async (req, res) => {
   const { entity, user_id } = req.query;
   const conds = []; const params = [];

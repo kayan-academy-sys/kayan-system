@@ -31,7 +31,7 @@
     <% months.forEach(x => { %><a class="btn <%= month===x.m?'orange':'ghost' %> sm" href="<%= mq(x.m) %>"><%= MN[+x.m.slice(5)-1] %> <%= x.m.slice(0,4) %> (<%= x.n %>)</a><% }) %>
   </div>
   <div class="flex between" style="gap:8px;flex-wrap:wrap;margin:0 0 10px">
-    <% const freshQ = new URLSearchParams(); if (query.fresh !== '1') freshQ.set('fresh','1'); if (month) freshQ.set('month', month); %>
+    <% const freshQ = new URLSearchParams(); if (query.fresh !== '1') { freshQ.set('fresh','1'); freshQ.set('month','all'); } else if (month) { freshQ.set('month', month); } %>
     <a class="btn <%= query.fresh==='1'?'orange':'ghost' %> sm" href="/leads?<%= freshQ.toString() %>">
       فريش ليدز <span class="nav-badge" style="margin:0 6px 0 0"><%= freshCount %></span>
     </a>
@@ -44,11 +44,23 @@
     <tr style="<%= l.followup_due ? 'background:var(--orange-050)' : '' %>">
       <td><%= l.customer_name %></td><td dir="ltr"><%= l.customer_phone %></td>
       <td><%= l.course_name || '—' %></td><td><%= L.leadSource[l.source] %></td>
-      <td><span class="badge <%= l.status.startsWith('booked')?'green':l.status==='closed_lost'?'red':l.status==='interested'?'orange':'teal' %>"><%= L.leadStatus[l.status] %></span></td>
+      <td><span class="badge <%= L.leadStatusTone[l.status] || 'gray' %>" title="<%= L.leadStatusEn[l.status] %>"><%= L.leadStatus[l.status] %></span></td>
       <td><%= l.interest_score ? l.interest_score + '/10' : '—' %></td>
       <td><%= l.assigned_name || 'غير مسند' %></td>
       <td class="muted"><%= l.next_follow_up_at ? new Date(l.next_follow_up_at).toLocaleString('ar-EG') : '—' %><%= l.followup_due ? ' ⚠️' : '' %></td>
-      <td><a class="btn ghost sm" href="/leads/<%= l.id %>">فتح</a></td>
+      <td class="flex" style="gap:4px">
+        <a class="btn ghost sm" href="/leads/<%= l.id %>">فتح</a>
+        <% if (can('leads.edit')) { %>
+        <form method="post" action="/leads/<%= l.id %>/activity" class="flex" style="gap:2px">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <input type="hidden" name="type" value="status_change">
+          <select name="status" style="font-size:11px;padding:2px 4px;max-width:8.5rem" title="تغيير سريع للحالة">
+            <% L.leadStatusList.forEach(st => { %><option value="<%= st.key %>" <%= l.status===st.key?'selected':'' %>><%= st.ar %></option><% }) %>
+          </select>
+          <button class="btn ghost sm" style="padding:2px 6px">✔</button>
+        </form>
+        <% } %>
+      </td>
     </tr>
     <% }) %>
     <% if (!rows.length) { %><tr><td colspan="9" class="muted">لا توجد نتائج مطابقة.</td></tr><% } %>
