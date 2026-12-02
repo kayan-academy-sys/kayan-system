@@ -49,6 +49,8 @@ function parseDate(value, ref) {
     if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
       let y = ref && ref.year ? ref.year : new Date().getFullYear();
       if (ref && ref.month && mo > ref.month) y -= 1; // تاريخ في شهر لاحق = سنة سابقة
+      const t = new Date(Date.UTC(y, mo - 1, d));
+      if (t.getUTCMonth() !== mo - 1 || t.getUTCDate() !== d) return { date: null, undated: true }; // مثل 31/9 مش تاريخ حقيقي
       return { date: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`, undated: false };
     }
   }
