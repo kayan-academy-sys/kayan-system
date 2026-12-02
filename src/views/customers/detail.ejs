@@ -1,4 +1,50 @@
 <%- include('../partials/top', {title, nav:'leads'}) %>
+<%
+  // أنواع الأحداث في التايم لاين: تسمية عربية + لون
+  const KIND = {
+    call: ['مكالمة','teal'], note: ['ملاحظة','gray'], follow_up: ['متابعة','orange'], status_change: ['تغيير حالة','orange'],
+    assigned: ['إسناد','gray'], order: ['حجز','green'], payment: ['دفعة','green'], enrollment: ['تسجيل','teal'],
+    attendance: ['حضور','gray'], group_finished: ['انتهاء مجموعة','green'], collection_issue: ['مشكلة تحصيل','red'],
+    reception_note: ['ملاحظة ريسبشن','orange'], handover: ['تسليم ملف','gray'], import: ['من الشيت','gray']
+  };
+  const kindInfo = (k) => KIND[k] || [k, 'gray'];
+  const dt = (d) => d ? new Date(d).toLocaleString('ar-EG', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '—';
+  const totalEvents = (counts || []).reduce((a, x) => a + x.n, 0);
+  const tabUrl = (t) => '/customers/' + customer.id + (t === 'overview' ? '' : '?tab=' + t);
+  const st = summary || {};
+%>
+
+<div class="card">
+  <div class="flex between" style="flex-wrap:wrap;gap:10px;align-items:flex-start">
+    <div>
+      <h2 style="border:none;margin:0;padding:0;font-size:22px"><%= customer.name %></h2>
+      <div class="muted" style="margin-top:4px" dir="ltr"><%= customer.phone %><%= customer.email ? ' · ' + customer.email : '' %></div>
+      <div class="muted" style="font-size:12px;margin-top:4px">عميل منذ <%= new Date(customer.created_at).toLocaleDateString('ar-EG') %></div>
+    </div>
+    <div class="flex" style="gap:8px;flex-wrap:wrap;align-items:center">
+      <% if (st.last_status) { %>
+        <span class="badge <%= st.last_status.startsWith('booked') ? 'green' : st.last_status === 'closed_lost' ? 'red' : st.last_status === 'interested' ? 'orange' : 'teal' %>"><%= L.leadStatus[st.last_status] || st.last_status %></span>
+      <% } %>
+      <span class="muted" style="font-size:12px">المسؤول: <b><%= st.owner_name || 'غير مسند' %></b></span>
+    </div>
+  </div>
+  <div class="grid c4 mt" style="gap:8px">
+    <div class="stat"><div class="num"><%= st.calls_count || 0 %></div><div class="lbl">مكالمات مسجلة</div></div>
+    <div class="stat"><div class="num"><%= Number(st.paid_total || 0).toLocaleString('ar-EG') %></div><div class="lbl">إجمالي المدفوع (ج.م)</div></div>
+    <div class="stat"><div class="num"><%= st.active_enrollments || 0 %></div><div class="lbl">تسجيلات نشطة</div></div>
+    <div class="stat <%= st.next_follow_up && new Date(st.next_follow_up) < new Date() ? 'orange' : '' %>"><div class="num" style="font-size:15px"><%= st.next_follow_up ? dt(st.next_follow_up) : '—' %></div><div class="lbl">المتابعة القادمة</div></div>
+  </div>
+</div>
+
+<div class="flex tabs-bar" style="gap:6px;flex-wrap:wrap;margin:14px 0">
+  <a class="btn <%= tab==='overview'?'orange':'ghost' %> sm" href="<%= tabUrl('overview') %>">نظرة عامة</a>
+  <a class="btn <%= tab==='timeline'?'orange':'ghost' %> sm" href="<%= tabUrl('timeline') %>">التايم لاين (<%= totalEvents %>)</a>
+  <a class="btn <%= tab==='leads'?'orange':'ghost' %> sm" href="<%= tabUrl('leads') %>">الفرص (<%= (leads||[]).length %>)</a>
+  <a class="btn <%= tab==='orders'?'orange':'ghost' %> sm" href="<%= tabUrl('orders') %>">الحجوزات (<%= (orders||[]).length %>)</a>
+  <a class="btn <%= tab==='courses'?'orange':'ghost' %> sm" href="<%= tabUrl('courses') %>">الكورسات (<%= (enrollments||[]).length %>)</a>
+</div>
+
+<% if (tab === 'overview') { %>
 <div class="grid c2">
   <div class="card">
     <h2>بيانات العميل</h2>
@@ -7,58 +53,116 @@
       <tr><th>الهاتف</th><td dir="ltr"><%= customer.phone %></td></tr>
       <tr><th>البريد</th><td dir="ltr"><%= customer.email || '—' %></td></tr>
       <tr><th>ملاحظات</th><td><%= customer.notes || '—' %></td></tr>
-      <tr><th>مسجل منذ</th><td class="muted"><%= new Date(customer.created_at).toLocaleDateString('ar-EG') %></td></tr>
+      <tr><th>عدد الفرص</th><td><%= st.leads_count || 0 %></td></tr>
+      <tr><th>آخر مكالمة</th><td class="muted"><%= st.last_call_at ? dt(st.last_call_at) : 'لسه محدش اتصل' %></td></tr>
     </table>
   </div>
   <div class="card">
-    <h2>الفرص البيعية</h2>
-    <table>
-      <tr><th>الكورس</th><th>المصدر</th><th>الحالة</th><th>المسند إليه</th><th>التاريخ</th><th></th></tr>
-      <% leads.forEach(l => { %>
-      <tr>
-        <td><%= l.course_name || '—' %></td><td><%= L.leadSource[l.source] %></td>
-        <td><span class="badge <%= l.status.startsWith('booked')?'green':l.status==='closed_lost'?'red':'teal' %>"><%= L.leadStatus[l.status] %></span></td>
-        <td><%= l.assigned_name || '—' %></td>
-        <td class="muted"><%= new Date(l.created_at).toLocaleDateString('ar-EG') %></td>
-        <td><a class="btn ghost sm" href="/leads/<%= l.id %>">فتح</a></td>
-      </tr>
+    <h2>آخر ما حصل</h2>
+    <div class="tl">
+      <% if (!events.length) { %><p class="muted">مفيش أحداث مسجلة لسه.</p><% } %>
+      <% events.forEach(ev => { const [lbl, tone] = kindInfo(ev.kind); %>
+      <div class="tl-item">
+        <span class="tl-dot <%= tone %>"></span>
+        <div>
+          <div><b><%= ev.title %></b> <span class="badge <%= tone %>" style="font-size:10px"><%= lbl %></span></div>
+          <% if (ev.body) { %><div class="muted" style="font-size:13px;white-space:pre-wrap"><%= ev.body %></div><% } %>
+          <div class="muted" style="font-size:11px"><%= dt(ev.occurred) %><%= ev.actor ? ' · ' + ev.actor : '' %><%= ev.source === 'sheet' ? ' · مستورد' : (ev.source === 'auto' ? ' · تلقائي' : '') %></div>
+        </div>
+      </div>
       <% }) %>
-      <% if (!leads.length) { %><tr><td colspan="6" class="muted">لا توجد فرص.</td></tr><% } %>
-    </table>
+    </div>
+    <a class="btn ghost sm mt" href="<%= tabUrl('timeline') %>">التايم لاين الكامل ←</a>
   </div>
 </div>
-<div class="grid c2">
-  <div class="card">
-    <h2>الحجوزات</h2>
-    <table>
-      <tr><th>النوع</th><th>الكورس/الباقة</th><th>الإجمالي</th><th>المدفوع</th><th>الحالة</th><th></th></tr>
-      <% orders.forEach(o => { %>
-      <tr>
-        <td><%= o.kind==='package'?'باقة':'كورس' %></td>
-        <td><%= o.kind==='package' ? o.package_name : o.course_name %></td>
-        <td><%= Number(o.total_price).toLocaleString('ar-EG') %></td>
-        <td><%= Number(o.paid).toLocaleString('ar-EG') %></td>
-        <td><span class="badge <%= o.status==='approved'?'green':o.status==='cancelled'?'red':'orange' %>"><%= L.orderStatus[o.status] %></span></td>
-        <td><a class="btn ghost sm" href="/orders/<%= o.id %>">فتح</a></td>
-      </tr>
-      <% }) %>
-      <% if (!orders.length) { %><tr><td colspan="6" class="muted">لا توجد حجوزات.</td></tr><% } %>
-    </table>
+<% } %>
+
+<% if (tab === 'timeline') { %>
+<div class="card">
+  <div class="flex between" style="flex-wrap:wrap;gap:8px;margin-bottom:10px">
+    <h2 style="border:none;margin:0;padding:0">تايم لاين العميل</h2>
+    <span class="muted" style="font-size:12px">كل حاجة حصلت من أول ما دخل النظام — سيلز وريسبشن وحسابات في مكان واحد.</span>
   </div>
-  <div class="card">
-    <h2>التسجيلات بالكورسات</h2>
-    <table>
-      <tr><th>الكورس</th><th>المجموعة</th><th>الحالة</th></tr>
-      <% enrollments.forEach(e => { %>
-      <tr>
-        <td><%= e.course_name %></td><td><%= e.group_name || 'لم تُحدد بعد' %></td>
-        <td><span class="badge <%= e.status==='active'?'teal':e.status==='completed'?'green':'red' %>"><%= ({active:'نشط',completed:'مكتمل',cancelled:'ملغي'})[e.status] %></span></td>
-      </tr>
-      <% }) %>
-      <% if (!enrollments.length) { %><tr><td colspan="3" class="muted">لا توجد تسجيلات.</td></tr><% } %>
-    </table>
+  <div class="flex" style="gap:6px;flex-wrap:wrap;margin-bottom:12px">
+    <a class="btn <%= !kinds ? 'orange' : 'ghost' %> sm" href="/customers/<%= customer.id %>?tab=timeline">الكل (<%= totalEvents %>)</a>
+    <% counts.forEach(c => { const [lbl, tone] = kindInfo(c.kind); const on = kinds && kinds.includes(c.kind); %>
+      <a class="btn <%= on ? 'orange' : 'ghost' %> sm" href="/customers/<%= customer.id %>?tab=timeline&kind=<%= c.kind %>"><%= lbl %> (<%= c.n %>)</a>
+    <% }) %>
   </div>
+  <div class="tl">
+    <% if (!events.length) { %><p class="muted">مفيش أحداث في الفلتر ده.</p><% } %>
+    <% events.forEach(ev => { const [lbl, tone] = kindInfo(ev.kind); %>
+    <div class="tl-item">
+      <span class="tl-dot <%= tone %>"></span>
+      <div>
+        <div><b><%= ev.title %></b> <span class="badge <%= tone %>" style="font-size:10px"><%= lbl %></span></div>
+        <% if (ev.body) { %><div class="muted" style="font-size:13px;white-space:pre-wrap"><%= ev.body %></div><% } %>
+        <div class="muted" style="font-size:11px"><%= dt(ev.occurred) %><%= ev.actor ? ' · ' + ev.actor : '' %><%= ev.source === 'sheet' ? ' · مستورد من الشيت' : (ev.source === 'auto' ? ' · تسجيل تلقائي' : '') %></div>
+      </div>
+    </div>
+    <% }) %>
+  </div>
+  <% if (hasMore) { %>
+    <a class="btn ghost sm mt" href="/customers/<%= customer.id %>?tab=timeline<%= kinds ? '&kind=' + kinds.join(',') : '' %>&before=<%= encodeURIComponent(new Date(events[events.length-1].occurred).toISOString()) %>">الأقدم ←</a>
+  <% } %>
 </div>
+<% } %>
+
+<% if (tab === 'leads') { %>
+<div class="card">
+  <h2>الفرص البيعية</h2>
+  <table>
+    <tr><th>الكورس</th><th>المصدر</th><th>الحالة</th><th>المسند إليه</th><th>التاريخ</th><th></th></tr>
+    <% leads.forEach(l => { %>
+    <tr>
+      <td><%= l.course_name || '—' %></td><td><%= L.leadSource[l.source] %></td>
+      <td><span class="badge <%= l.status.startsWith('booked')?'green':l.status==='closed_lost'?'red':'teal' %>"><%= L.leadStatus[l.status] %></span></td>
+      <td><%= l.assigned_name || '—' %></td>
+      <td class="muted"><%= new Date(l.created_at).toLocaleDateString('ar-EG') %></td>
+      <td><a class="btn ghost sm" href="/leads/<%= l.id %>">فتح</a></td>
+    </tr>
+    <% }) %>
+    <% if (!leads.length) { %><tr><td colspan="6" class="muted">لا توجد فرص.</td></tr><% } %>
+  </table>
+</div>
+<% } %>
+
+<% if (tab === 'orders') { %>
+<div class="card">
+  <h2>الحجوزات</h2>
+  <table>
+    <tr><th>النوع</th><th>الكورس/الباقة</th><th>الإجمالي</th><th>المدفوع</th><th>الحالة</th><th></th></tr>
+    <% orders.forEach(o => { %>
+    <tr>
+      <td><%= o.kind==='package'?'باقة':'كورس' %></td>
+      <td><%= o.kind==='package' ? o.package_name : o.course_name %></td>
+      <td><%= Number(o.total_price).toLocaleString('ar-EG') %></td>
+      <td><%= Number(o.paid).toLocaleString('ar-EG') %></td>
+      <td><span class="badge <%= o.status==='approved'?'green':o.status==='cancelled'?'red':'orange' %>"><%= L.orderStatus[o.status] %></span></td>
+      <td><a class="btn ghost sm" href="/orders/<%= o.id %>">فتح</a></td>
+    </tr>
+    <% }) %>
+    <% if (!orders.length) { %><tr><td colspan="6" class="muted">لا توجد حجوزات.</td></tr><% } %>
+  </table>
+</div>
+<% } %>
+
+<% if (tab === 'courses') { %>
+<div class="card">
+  <h2>التسجيلات بالكورسات</h2>
+  <table>
+    <tr><th>الكورس</th><th>المجموعة</th><th>الحالة</th></tr>
+    <% enrollments.forEach(e => { %>
+    <tr>
+      <td><%= e.course_name %></td><td><%= e.group_name || 'لم تُحدد بعد' %></td>
+      <td><span class="badge <%= e.status==='active'?'teal':e.status==='completed'?'green':'red' %>"><%= ({active:'نشط',completed:'مكتمل',cancelled:'ملغي'})[e.status] %></span></td>
+    </tr>
+    <% }) %>
+    <% if (!enrollments.length) { %><tr><td colspan="3" class="muted">لا توجد تسجيلات.</td></tr><% } %>
+  </table>
+</div>
+<% } %>
+
 <% if (canMerge) { %>
 <div class="card">
   <h2>دمج عميل مكرر في هذا العميل</h2>

@@ -4,6 +4,7 @@ const { requireAuth, requireCap } = require('../middleware/auth');
 const { audit } = require('../lib/audit');
 const { can } = require('../lib/permissions');
 const { normalizeEgPhone, phoneVariants } = require('../lib/phone-extract');
+const { timeline, timelineCounts } = require('../lib/customer-events');
 
 const router = express.Router();
 router.use(requireAuth, requireCap('customers.view'));
@@ -37,7 +38,28 @@ router.get('/:id', async (req, res) => {
   const norm = normalizeEgPhone(customer.phone);
   const candidates = (await q(`SELECT id, name, phone FROM customers WHERE id<>$1 AND (phone = ANY($2::text[]) OR name=$3) ORDER BY id LIMIT 10`,
     [customer.id, norm ? phoneVariants(norm) : [customer.phone], customer.name])).rows;
-  res.render('customers/detail', { title: 'ملف العميل: ' + customer.name, nav: 'leads', customer, leads, orders, enrollments, mergeCandidates: candidates, canMerge: can(req.user.roles, 'leads.delete') });
+  // التايم لاين: صفحة واحدة أول مرة، وبعدها «الأقدم» بالكيروسر
+  const TABS = ['overview', 'timeline', 'leads', 'orders', 'courses'];
+  const tab = TABS.includes(req.query.tab) ? req.query.tab : 'overview';
+  const kinds = req.query.kind ? String(req.query.kind).split(',').filter(Boolean) : null;
+  const before = req.query.before || null;
+  const LIMIT = 40;
+  const eventsRaw = tab === 'timeline'
+    ? await timeline(customer.id, { limit: LIMIT + 1, before, kinds })
+    : await timeline(customer.id, { limit: 8 });
+  const hasMore = eventsRaw.length > LIMIT;
+  const events = hasMore ? eventsRaw.slice(0, LIMIT) : eventsRaw;
+  const counts = await timelineCounts(customer.id);
+  const summary = (await q(`SELECT
+      (SELECT l.status FROM leads l WHERE l.customer_id=$1 ORDER BY l.created_at DESC, l.id DESC LIMIT 1) AS last_status,
+      (SELECT u.name FROM leads l LEFT JOIN users u ON u.id=l.assigned_to WHERE l.customer_id=$1 ORDER BY l.created_at DESC, l.id DESC LIMIT 1) AS owner_name,
+      (SELECT min(l.next_follow_up_at) FROM leads l WHERE l.customer_id=$1 AND l.status IN ('new','no_answer','interested','need_follow_up') AND l.next_follow_up_at IS NOT NULL) AS next_follow_up,
+      (SELECT count(*)::int FROM leads l WHERE l.customer_id=$1) AS leads_count,
+      (SELECT COALESCE(sum(p.amount),0) FROM payments p JOIN sales_orders o ON o.id=p.order_id WHERE o.customer_id=$1 AND p.status='active') AS paid_total,
+      (SELECT count(*)::int FROM enrollments e WHERE e.customer_id=$1 AND e.status='active') AS active_enrollments,
+      (SELECT count(*)::int FROM lead_activities a JOIN leads l ON l.id=a.lead_id WHERE l.customer_id=$1 AND a.type='call') AS calls_count,
+      (SELECT max(a.created_at) FROM lead_activities a JOIN leads l ON l.id=a.lead_id WHERE l.customer_id=$1 AND a.type='call') AS last_call_at`, [customer.id])).rows[0];
+  res.render('customers/detail', { title: 'ملف العميل: ' + customer.name, nav: 'leads', customer, leads, orders, enrollments, mergeCandidates: candidates, canMerge: can(req.user.roles, 'leads.delete'), tab, events, hasMore, counts, summary, kinds, before });
 });
 
 router.post('/:id/edit', requireCap('customers.edit'), async (req, res) => {

@@ -5,6 +5,7 @@ const { audit } = require('../lib/audit');
 const { can } = require('../lib/permissions');
 const { autoAssign, distributeLeads, presentSalesStaff } = require('../lib/distribute');
 const { FRESH_SQL, freshLeadsCount, invalidateFreshLeads } = require('../lib/fresh-leads');
+const { addEvent } = require('../lib/customer-events');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -86,6 +87,13 @@ router.post('/', requireCap('leads.create'), async (req, res) => {
     return { customerId, leadId: lead.rows[0].id, existed: existing.rowCount > 0, dupOpen: dup.rowCount > 0 };
   });
   const assigned = await autoAssign(result.leadId, req.user.id);
+  // أول سطر في تايم لاين العميل: الفرصة اتفتحت إمتى ومنين
+  await addEvent({
+    customerId: result.customerId, kind: 'lead_created',
+    title: 'فرصة جديدة' + (courses.find(c => String(c.id) === String(course_id)) ? ': ' + courses.find(c => String(c.id) === String(course_id)).name : ''),
+    body: 'المصدر: ' + (source || '—') + (result.existed ? ' · العميل كان موجود قبل كده' : ''),
+    actorId: req.user.id, actorName: req.user.name, sourceRef: 'lead:' + result.leadId
+  });
   await audit(req, 'lead_created', 'lead', result.leadId, { customerId: result.customerId, source, existed: result.existed, autoAssigned: !!assigned });
   const notice = [];
   if (result.existed) notice.push('تم ربط الفرصة بملف عميل موجود مسبقًا بنفس رقم الهاتف.');
