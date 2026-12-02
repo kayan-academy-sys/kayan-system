@@ -41,7 +41,7 @@ test('invite flow creates user; admin-only user management; supervisor request f
   assert.equal(forbidden.status, 403);
   // المشرف العام يقدم طلبًا فقط
   const { withCsrf: gsPost } = await loginAgent('gs@test');
-  const reqRes = await gsPost('post', '/admin/users/request', { name: 'طلب مشرف', email: 'req@test', role: 'reception' });
+  const reqRes = await gsPost('post', '/admin/users/request', { name: 'طلب مشرف', email: 'req@test', role: 'follow_up' });
   assert.equal(reqRes.status, 302);
   const pending = await q(`SELECT * FROM user_add_requests WHERE email='req@test'`);
   assert.equal(pending.rowCount, 1);

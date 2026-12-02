@@ -146,7 +146,7 @@ router.post('/', requireCap('orders.create'), async (req, res) => {
       await audit(req,'order_created','sales_order',orderId,{kind,total,payment_type},c);
       return { orderId, customerId, total };
     });
-    try { await notifyRole('accounting_manager', 'order_created', 'حجز جديد #' + result.orderId, `حجز بقيمة ${result.total} ج.م (${payment_type === 'installments' ? 'تقسيط' : 'نقدي'}).`, '/orders/' + result.orderId); } catch(e) { console.error('Order saved; internal notification failed',e.code||'notification_error'); }
+    try { await notifyRole('follow_up', 'order_created', 'حجز جديد #' + result.orderId, `حجز بقيمة ${result.total} ج.م (${payment_type === 'installments' ? 'تقسيط' : 'نقدي'}).`, '/orders/' + result.orderId); await notifyRole('accounting_manager', 'order_created', 'حجز جديد #' + result.orderId, `حجز بقيمة ${result.total} ج.م (${payment_type === 'installments' ? 'تقسيط' : 'نقدي'}).`, '/orders/' + result.orderId); } catch(e) { console.error('Order saved; internal notification failed',e.code||'notification_error'); }
     res.redirect('/orders/' + result.orderId);
   } catch (e) {
     const status = e.status || 500;

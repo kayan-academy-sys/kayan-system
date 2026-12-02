@@ -3,13 +3,13 @@ const crypto = require('crypto');
 const { q, tx } = require('../db');
 const { requireAuth, requireCap } = require('../middleware/auth');
 const { audit } = require('../lib/audit');
-const { ROLES, can } = require('../lib/permissions');
+const { ROLES, LEGACY_ROLES, can } = require('../lib/permissions');
 const { getSetting, setSetting } = require('../lib/settings');
 
 const router = express.Router();
 router.use(requireAuth);
 
-const ASSIGNABLE_ROLES = Object.keys(ROLES).filter(r => r !== 'admin');
+const ASSIGNABLE_ROLES = Object.keys(ROLES).filter(r => r !== 'admin' && !LEGACY_ROLES.includes(r));
 
 // إدارة المستخدمين (مدير النظام فقط)
 router.get('/users', requireCap('users.manage', 'users.request'), async (req, res) => {

@@ -21,7 +21,7 @@ router.post('/:id/postpone', async (req, res) => {
       status='postponed', postpone_reason=$4, postponed_by=$5, postponed_at=now()
     WHERE id=$6`, [new_date, new_start_time || s.start_time, new_end_time || s.end_time, reason, req.user.id, s.id]);
   await audit(req, 'session_postponed', 'session', s.id, { from: s.session_date, to: new_date, reason }, client);
-  await client.query(`INSERT INTO notifications(user_id,type,title,body,link) SELECT id,$1,$2,$3,$4 FROM users WHERE role='reception' AND active=TRUE`, ['session_postponed','محاضرة مؤجلة',`تم تأجيل محاضرة من ${s.session_date} إلى ${new_date}. السبب: ${reason}`,`/groups/${s.group_id}`]);
+  await client.query(`INSERT INTO notifications(user_id,type,title,body,link) SELECT id,$1,$2,$3,$4 FROM users WHERE role IN ('reception','follow_up') AND active=TRUE`, ['session_postponed','محاضرة مؤجلة',`تم تأجيل محاضرة من ${s.session_date} إلى ${new_date}. السبب: ${reason}`,`/groups/${s.group_id}`]);
   return s.group_id;
   });
   if (groupId == null) return res.status(404).render('error', { title: 'غير موجود', message: 'المحاضرة غير موجودة.' });

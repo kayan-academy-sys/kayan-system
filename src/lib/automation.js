@@ -95,7 +95,7 @@ async function installmentAlerts() {
         AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.type='installment_due' AND n.link=('/accounting/installments') AND n.created_at::date=current_date AND n.body LIKE '%' || cu.name || '%')`);
     let count = 0;
     for (const r of rows) {
-      const {rows:us}=await q("SELECT id FROM users WHERE active=TRUE AND (role IN ('accounting_manager','accounting_staff') OR extra_roles && ARRAY['accounting_manager','accounting_staff']::text[])");
+      const {rows:us}=await q("SELECT id FROM users WHERE active=TRUE AND (role IN ('accounting_manager','accounting_staff','follow_up','general_supervisor') OR extra_roles && ARRAY['accounting_manager','accounting_staff','follow_up','general_supervisor']::text[])");
       for(const u of us){await notify(u.id,'installment_due',r.overdue?'قسط متأخر':'قسط مستحق قريبًا',`${r.customer_name}: قسط بقيمة ${r.amount} ج.م`, '/accounting/installments');count++;}
 
     }
@@ -119,7 +119,7 @@ async function groupFullnessAlerts() {
       else if (avail <= threshold) target = 'nearly_full';
       if (target && target !== g.status) {
         await q('UPDATE groups SET status=$1 WHERE id=$2', [target, g.id]);
-        if (target === 'nearly_full') await notifyRole('course_manager', 'group_nearly_full', 'مجموعة قاربت على الاكتمال', `المجموعة ${g.name}: متبقي ${avail} أماكن فقط.`, `/groups/${g.id}`);
+        if (target === 'nearly_full') await notifyRole('follow_up', 'group_nearly_full', 'مجموعة قاربت على الاكتمال', `المجموعة ${g.name}: متبقي ${avail} أماكن فقط.`, `/groups/${g.id}`); await notifyRole('course_manager', 'group_nearly_full', 'مجموعة قاربت على الاكتمال', `المجموعة ${g.name}: متبقي ${avail} أماكن فقط.`, `/groups/${g.id}`);
         changed++;
       }
     }
