@@ -9,18 +9,23 @@ const { timeline, timelineCounts, addEvent } = require('../lib/customer-events')
 const router = express.Router();
 router.use(requireAuth, requireCap('customers.view'));
 
+// أحدث فرصة للعميل ومعاها اسم موظف المبيعات المسند إليه (لموظف المتابعة: «العميل ده مع مين؟»)
+const REP_SQL = `(SELECT u.name FROM leads l JOIN users u ON u.id=l.assigned_to WHERE l.customer_id=c.id AND l.assigned_to IS NOT NULL ORDER BY l.id DESC LIMIT 1) AS sales_rep,
+  (SELECT count(*) FROM leads l WHERE l.customer_id=c.id) AS leads_count_all`;
 router.get('/', async (req, res) => {
   const search = (req.query.q || '').trim();
-  let rows;
+  const norm = search ? normalizeEgPhone(search) : null;
+  const params = [];
+  let where = '';
   if (search) {
-    rows = (await q(`SELECT c.*, (SELECT count(*) FROM leads l WHERE l.customer_id=c.id) AS leads_count,
-      (SELECT count(*) FROM sales_orders o WHERE o.customer_id=c.id AND o.status='approved') AS orders_count
-      FROM customers c WHERE c.name ILIKE $1 OR c.phone ILIKE $1 ORDER BY c.id DESC LIMIT 100`, ['%' + search + '%'])).rows;
-  } else {
-    rows = (await q(`SELECT c.*, (SELECT count(*) FROM leads l WHERE l.customer_id=c.id) AS leads_count,
-      (SELECT count(*) FROM sales_orders o WHERE o.customer_id=c.id AND o.status='approved') AS orders_count
-      FROM customers c ORDER BY c.id DESC LIMIT 100`)).rows;
+    params.push('%' + search + '%');
+    where = 'WHERE c.name ILIKE $1 OR c.phone ILIKE $1';
+    if (norm) { params.push(phoneVariants(norm)); where += ' OR c.phone = ANY($2::text[])'; }
   }
+  const rows = (await q(`SELECT c.*, (SELECT count(*) FROM leads l WHERE l.customer_id=c.id) AS leads_count,
+      (SELECT count(*) FROM sales_orders o WHERE o.customer_id=c.id AND o.status='approved') AS orders_count,
+      ${REP_SQL}
+      FROM customers c ${where} ORDER BY c.id DESC LIMIT 100`, params)).rows;
   res.render('customers/index', { title: 'العملاء', nav: 'leads', rows, q: search });
 });
 

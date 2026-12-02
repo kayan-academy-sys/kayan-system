@@ -3,6 +3,7 @@ const { q, tx } = require('../db');
 const { requireAuth, requireCap } = require('../middleware/auth');
 const { audit } = require('../lib/audit');
 const { can } = require('../lib/permissions');
+const { normalizeEgPhone, phoneVariants } = require('../lib/phone-extract');
 
 const router = express.Router();
 router.use(requireAuth, requireCap('reception.view'));
@@ -46,9 +47,14 @@ router.get('/students', async (req, res) => {
   const search = (req.query.q || '').trim();
   let rows = [];
   if (search) {
-    rows = (await q(`SELECT DISTINCT cu.id, cu.name, cu.phone FROM customers cu
-      JOIN enrollments e ON e.customer_id=cu.id
-      WHERE cu.name ILIKE $1 OR cu.phone ILIKE $1 ORDER BY cu.name LIMIT 50`, ['%' + search + '%'])).rows;
+    const norm = normalizeEgPhone(search);
+    const params = ['%' + search + '%'];
+    let cond = 'cu.name ILIKE $1 OR cu.phone ILIKE $1';
+    if (norm) { params.push(phoneVariants(norm)); cond += ' OR cu.phone = ANY($2::text[])'; }
+    rows = (await q(`SELECT DISTINCT ON (cu.id) cu.id, cu.name, cu.phone,
+      (SELECT u.name FROM leads l JOIN users u ON u.id=l.assigned_to WHERE l.customer_id=cu.id AND l.assigned_to IS NOT NULL ORDER BY l.id DESC LIMIT 1) AS sales_rep
+      FROM customers cu JOIN enrollments e ON e.customer_id=cu.id
+      WHERE ${cond} ORDER BY cu.id, cu.name LIMIT 50`, params)).rows;
   }
   res.render('reception/students', { title: 'بحث الطلاب', nav: 'reception', rows, q: search });
 });

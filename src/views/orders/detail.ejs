@@ -41,7 +41,7 @@
   <h2>خطة التقسيط: مقدم <%= Number(plan.down_payment).toLocaleString('ar-EG') %> + <%= plan.count %> أقساط</h2>
   <table>
     <tr><th>القسط</th><th>القيمة</th><th>الاستحقاق</th><th>الاستحقاق الأصلي</th><th>المدفوع</th><th>الحالة</th></tr>
-    <% installments.forEach(i => { const isLate = i.status==='pending' && new Date(i.due_date) < new Date(); %>
+    <% installments.forEach(i => { const isLate = i.status==='pending' && new Date(i.due_date) < new Date(new Date().toDateString()); %>
     <tr style="<%= isLate ? 'background:#fdeae8' : '' %>">
       <td><%= i.seq %></td><td><%= Number(i.amount).toLocaleString('ar-EG') %></td>
       <td><%= new Date(i.due_date).toLocaleDateString('ar-EG') %><%= isLate ? ' ⚠️ متأخر' : '' %></td>

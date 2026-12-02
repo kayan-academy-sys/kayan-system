@@ -8,7 +8,7 @@
 <div class="card">
   <table>
     <tr><th>العميل</th><th>الهاتف</th><th>الحجز</th><th>قسط #</th><th>القيمة</th><th>الاستحقاق</th><th>الأصلي</th><th>المدفوع</th><th>الحالة</th><th></th></tr>
-    <% rows.forEach(i => { const isLate = i.status==='pending' && new Date(i.due_date) < new Date() && parseFloat(i.paid) < parseFloat(i.amount); %>
+    <% rows.forEach(i => { const isLate = i.status==='pending' && new Date(i.due_date) < new Date(new Date().toDateString()) && parseFloat(i.paid) < parseFloat(i.amount); %>
     <tr style="<%= isLate ? 'background:#fdeae8' : '' %>">
       <td><%= i.customer_name %></td><td dir="ltr"><%= i.customer_phone %></td>
       <td><a href="/orders/<%= i.order_id %>">#<%= i.order_id %></a></td>
