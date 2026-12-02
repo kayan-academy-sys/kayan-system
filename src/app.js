@@ -10,7 +10,8 @@ app.set('views', path.join(__dirname, 'views'));
 app.set('trust proxy', true);
 app.disable('x-powered-by');
 
-app.use(express.urlencoded({ extended: false, limit: '1mb' }));
+// حد أكبر كمان للفورم: صفحة استيراد الشيت بترفع الملف كـ base64 جوه فورم عادي
+app.use(express.urlencoded({ extended: false, limit: '12mb' }));
 // حد أكبر لمسار استيراد شيت المبيعات (ملف xlsx مرفوع كـ base64)
 app.use(express.json({ limit: '12mb', verify: (req, res, buf) => { req.rawBody = buf; } }));
 app.use(cookieSession({
