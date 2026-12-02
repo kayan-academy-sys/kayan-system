@@ -1,0 +1,46 @@
+<%- include('partials/top', {title, nav:'chat'}) %>
+<div class="card" style="max-width:820px">
+  <h2>جروب المتابعة</h2>
+  <p class="muted" style="margin-top:0">شات داخلي لكل الموظفين. الكل بيشوف كل الرسائل.</p>
+  <div id="msgs" style="height:55vh;overflow-y:auto;border:1px solid #d6e3e3;border-radius:10px;padding:10px;background:#f7fbfb"></div>
+  <form id="f" class="flex" style="gap:8px;margin-top:10px">
+    <textarea id="body" rows="2" maxlength="2000" placeholder="اكتب رسالتك..." style="flex:1" required></textarea>
+    <button class="btn" id="send">إرسال</button>
+  </form>
+</div>
+<script>
+(function(){
+  var ME = <%- JSON.stringify(user.id) %>, MOD = <%- JSON.stringify(!!canModerate) %>, CSRF = <%- JSON.stringify(csrf) %>;
+  var ROLES = <%- JSON.stringify(roles) %>;
+  var box = document.getElementById('msgs'), last = 0;
+  function t(d){ return new Date(d).toLocaleString('ar-EG',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit',day:'numeric',month:'short'}); }
+  function add(m){
+    if (document.getElementById('m'+m.id)) return;
+    var mine = m.user_id === ME, d = document.createElement('div');
+    d.id = 'm'+m.id; d.style.cssText = 'margin:6px 0;padding:8px 10px;border-radius:10px;max-width:85%;'+(mine?'background:#d9f0ee;margin-right:0;margin-left:auto':'background:#fff;border:1px solid #e1ecec');
+    var h = document.createElement('div'); h.style.cssText='font-size:12px;color:#557;margin-bottom:3px';
+    h.textContent = m.user_name + ' · ' + (ROLES[m.user_role]||'') + ' · ' + t(m.created_at);
+    if (MOD) { var x = document.createElement('a'); x.href='#'; x.textContent=' إخفاء'; x.style.color='#b33'; x.onclick=function(e){e.preventDefault(); if(confirm('إخفاء الرسالة للجميع؟')) fetch('/chat/'+m.id+'/hide',{method:'POST',headers:{'x-csrf-token':CSRF}}).then(poll);}; h.appendChild(x); }
+    var b = document.createElement('div'); b.style.whiteSpace='pre-wrap'; b.textContent = m.body;
+    d.appendChild(h); d.appendChild(b); box.appendChild(d); if (m.id > last) last = m.id;
+  }
+  var initial = <%- JSON.stringify(rows) %>;
+  initial.forEach(add); box.scrollTop = box.scrollHeight;
+  function poll(){
+    fetch('/chat/messages?after='+last,{credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){
+      var atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+      (j.hidden||[]).forEach(function(id){ var e=document.getElementById('m'+id); if(e) e.remove(); });
+      j.rows.forEach(add); if (atBottom) box.scrollTop = box.scrollHeight;
+    }).catch(function(){});
+  }
+  setInterval(function(){ if (!document.hidden) poll(); }, 4000);
+  document.getElementById('f').addEventListener('submit', function(e){
+    e.preventDefault(); var ta = document.getElementById('body'), v = ta.value.trim(); if(!v) return;
+    document.getElementById('send').disabled = true;
+    fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json','x-csrf-token':CSRF},body:JSON.stringify({body:v})})
+      .then(function(r){ if(r.ok){ ta.value=''; } return poll(); }).finally(function(){ document.getElementById('send').disabled=false; box.scrollTop=box.scrollHeight; });
+  });
+  document.getElementById('body').addEventListener('keydown', function(e){ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); document.getElementById('f').dispatchEvent(new Event('submit',{cancelable:true})); } });
+})();
+</script>
+<%- include('partials/bottom') %>

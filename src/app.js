@@ -82,6 +82,7 @@ app.use('/automation', require('./routes/automation'));
 app.use('/assistant', require('./routes/assistant'));
 
 // إشعارات المستخدم
+app.use('/chat', require('./routes/chat'));
 app.use('/notifications', require('./routes/notifications'));
 
 app.use((req, res) => res.status(404).render('error', { title: 'غير موجود', message: 'الصفحة المطلوبة غير موجودة.' }));
