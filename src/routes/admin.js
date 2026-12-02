@@ -145,7 +145,8 @@ router.post('/import-sales', requireCap('data.import'), async (req, res) => {
       return render({ report: sheetReport(plan), error: 'الكتابة محتاجة كتابة كلمة IMPORT في خانة التأكيد.' });
     }
     const { q, tx } = require('../db');
-    result = await commit(plan, { q, tx, actorId: req.user.id });
+    try { result = await commit(plan, { q, tx, actorId: req.user.id }); }
+    catch (e) { console.error('sales import failed', e); return render({ report: sheetReport(plan), error: 'فشلت الكتابة: ' + String(e.message).slice(0, 300) }); }
     await audit(req, 'sales_sheet_import', 'system', 'sheet', { rows: plan.stats.rows, leads: result.leadsCreated, events: result.eventsCreated });
   }
   res.render('admin/import-sales', { title: 'استيراد شيت المبيعات', nav: 'admin', report: sheetReport(plan), result, error: null, mode });
