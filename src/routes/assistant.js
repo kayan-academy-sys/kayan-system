@@ -92,7 +92,7 @@ async function runIntent(intent, question, user) {
 
   if (intent === 'customer_lookup') {
     const phoneMatch = t.match(/01[0-9]{9}/);
-    if (!phoneMatch) return null;
+    if (!phoneMatch) return 'ابعتلي رقم موبايل العميل (١١ رقم) وأنا أجيب بياناته وصلاحياتك عليها.';
     if (!rc('customers.view')) return DENIED;
     const all = rc('leads.view.all') || rc('orders.view.all') || rc('payments.view') || rc('reception.view');
     const { rows } = await q(`SELECT c.* FROM customers c WHERE c.phone=$1${all ? '' : ' AND (EXISTS(SELECT 1 FROM leads l WHERE l.customer_id=c.id AND (l.assigned_to=$2 OR l.created_by=$2)) OR EXISTS(SELECT 1 FROM sales_orders o WHERE o.customer_id=c.id AND o.sales_user_id=$2))'}`, all ? [phoneMatch[0]] : [phoneMatch[0], user.id]);
