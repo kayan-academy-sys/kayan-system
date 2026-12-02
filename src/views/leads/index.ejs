@@ -25,6 +25,7 @@
   </details>
   <div class="flex" style="gap:6px;flex-wrap:wrap;margin:8px 0 12px">
     <% const mq = (m) => { const p = new URLSearchParams(); ['q','status','source','assigned','followup','fresh'].forEach(k => { if (query[k]) p.set(k, query[k]); }); p.set('month', m); return '/leads?' + p.toString(); }; %>
+    <% const _d = new Date(curMonth + '-01T00:00:00Z'); _d.setUTCMonth(_d.getUTCMonth()-1); const prevMonth = _d.toISOString().slice(0,7); %>
     <% const MN = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر']; %>
     <a class="btn <%= month==='all'?'orange':'ghost' %> sm" href="<%= mq('all') %>">كل الأشهر (<%= months.reduce((a,x)=>a+x.n,0) %>)</a>
     <% if (!months.some(x => x.m === curMonth)) { %><a class="btn <%= month===curMonth?'orange':'ghost' %> sm" href="<%= mq(curMonth) %>"><%= MN[+curMonth.slice(5)-1] %> <%= curMonth.slice(0,4) %> (0)</a><% } %>
@@ -42,7 +43,7 @@
     <% let lastM = null; rows.forEach(l => { %>
     <% if (month === 'all' && l.month_key !== lastM) { lastM = l.month_key; %><tr><td colspan="9" style="background:var(--teal-050,#eef6f6);font-weight:700"><%= MN[+l.month_key.slice(5)-1] %> <%= l.month_key.slice(0,4) %></td></tr><% } %>
     <tr style="<%= l.followup_due ? 'background:var(--orange-050)' : '' %>">
-      <td><%= l.customer_name %></td><td dir="ltr"><%= l.customer_phone %></td>
+      <td><%= l.customer_name %><% if (l.month_key === prevMonth) { %> <span class="badge gray" style="font-size:11px">من الشهر اللي فات</span><% } %></td><td dir="ltr"><%= l.customer_phone %></td>
       <td><%= l.course_name || '—' %></td><td><%= L.leadSource[l.source] %></td>
       <td><span class="badge <%= L.leadStatusTone[l.status] || 'gray' %>" title="<%= L.leadStatusEn[l.status] %>"><%= L.leadStatus[l.status] %></span></td>
       <td><%= l.interest_score ? l.interest_score + '/10' : '—' %></td>
