@@ -51,7 +51,7 @@ WITH ev AS (
   SELECT 'or:'||o.id, 'order',
          (CASE o.kind WHEN 'package' THEN 'حجز باقة' ELSE 'حجز كورس' END) || COALESCE(': '||co.name, COALESCE(': '||pk.name, '')),
          o.total_price::text || ' ج.م — ' || (CASE o.payment_type WHEN 'cash' THEN 'نقدي' ELSE 'تقسيط' END)
-           || (CASE o.status WHEN 'cancelled' THEN ' (ملغي)' WHEN 'pending' THEN ' (بانتظار الاعتماد)' ELSE '' END),
+           || COALESCE(' — ' || o.discount_note, '') || (CASE o.status WHEN 'cancelled' THEN ' (ملغي)' WHEN 'pending' THEN ' (بانتظار الاعتماد)' ELSE '' END),
          o.created_at, u.name, 'app'
   FROM sales_orders o
   LEFT JOIN courses co ON co.id = o.course_id

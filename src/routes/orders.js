@@ -72,6 +72,13 @@ router.post('/', requireCap('orders.create'), async (req, res) => {
         enrollCourses = [course.id];
       }
 
+      // السعر يتكتب يدويًا (عروض) والسعر في القايمة مجرد تلميح محفوظ للمقارنة
+      const listPrice = total;
+      const manual = parseFloat(req.body.price);
+      if (!Number.isFinite(manual) || manual <= 0) throw Object.assign(new Error('اكتب سعر الحجز (إلزامي).'), { status: 400 });
+      total = manual;
+      const discountNote = String(req.body.discount_note || '').trim().slice(0, 500) || null;
+
       // التحقق من سعة المجموعات المختارة لكل كورس
       const groupIds = {};
       for (const cid of enrollCourses) {
@@ -94,10 +101,10 @@ router.post('/', requireCap('orders.create'), async (req, res) => {
           [leadRow.id, kind === 'package' ? 'package' : 'course', orderCourseId, orderPackageId]);
         if (dupBooking.rowCount) throw Object.assign(new Error('يوجد حجز نشط لنفس الفرصة ونفس المنتج (#' + dupBooking.rows[0].id + ').'), { status: 409 });
       }
-      const order = await c.query(`INSERT INTO sales_orders (customer_id, lead_id, kind, course_id, package_id, total_price, offer_type, payment_type, sales_user_id, status)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'approved') RETURNING id`,
+      const order = await c.query(`INSERT INTO sales_orders (customer_id, lead_id, kind, course_id, package_id, total_price, offer_type, payment_type, sales_user_id, status, list_price, discount_note)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'approved',$10,$11) RETURNING id`,
         [customerId, lead_id || null, kind === 'package' ? 'package' : 'course', orderCourseId, orderPackageId, total,
-         kind === 'package' ? 'package_discount' : 'none', payment_type === 'installments' ? 'installments' : 'cash', req.user.id]);
+         kind === 'package' ? 'package_discount' : 'none', payment_type === 'installments' ? 'installments' : 'cash', req.user.id, listPrice || null, discountNote]);
       const orderId = order.rows[0].id;
 
       for (const cid of enrollCourses) {

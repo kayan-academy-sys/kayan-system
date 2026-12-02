@@ -2,7 +2,7 @@
 <div class="card" style="max-width:860px">
   <h2>إنشاء حجز جديد</h2>
   <% if (error) { %><div class="alert err"><%= error %></div><% } %>
-  <div class="alert info">الأسعار تُعتمد تلقائيًا من سعر الكورس أو الباقة المعتمدة، ولا يمكن لموظف المبيعات تغييرها أو إنشاء خصومات.</div>
+  <div class="alert info">اكتب سعر الحجز بنفسك (بسبب العروض). السعر اللي جنب الكورس في القايمة مجرد تلميح. لو فيه خصم خاص اكتبه في الملاحظة.</div>
   <form method="post" action="/orders">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <% if (lead) { %><input type="hidden" name="lead_id" value="<%= lead.id %>"><% } %>
@@ -23,6 +23,10 @@
         <select name="package_id" id="pkgSel" onchange="updateGroups()">
           <% packages.forEach(p => { %><option value="<%= p.id %>" data-price="<%= p.price %>" data-courses="<%= (p.course_ids||[]).join(',') %>"><%= p.name %> — <%= Number(p.price).toLocaleString('ar-EG') %> ج.م (<%= (p.course_names||[]).join(' + ') %>)</option><% }) %>
         </select></div>
+    </div>
+    <div class="form-row">
+      <div><label>سعر الحجز (ج.م) *</label><input type="number" step="0.01" min="1" name="price" required></div>
+      <div><label>ملاحظة الخصم (اختياري)</label><input name="discount_note" maxlength="500" placeholder="مثال: عرض الشهر / خصم صديق"></div>
     </div>
     <div id="groupsBox"></div>
     <div class="form-row">
