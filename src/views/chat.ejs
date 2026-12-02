@@ -21,8 +21,17 @@
     var h = document.createElement('div'); h.style.cssText='font-size:12px;color:#557;margin-bottom:3px';
     h.textContent = m.user_name + ' · ' + (ROLES[m.user_role]||'') + ' · ' + t(m.created_at);
     if (MOD) { var x = document.createElement('a'); x.href='#'; x.textContent=' إخفاء'; x.style.color='#b33'; x.onclick=function(e){e.preventDefault(); if(confirm('إخفاء الرسالة للجميع؟')) fetch('/chat/'+m.id+'/hide',{method:'POST',headers:{'x-csrf-token':CSRF}}).then(poll);}; h.appendChild(x); }
-    var b = document.createElement('div'); b.style.whiteSpace='pre-wrap'; b.textContent = m.body;
-    d.appendChild(h); d.appendChild(b); box.appendChild(d); if (m.id > last) last = m.id;
+    var b = document.createElement('div'); b.style.whiteSpace='pre-wrap'; b.id='b'+m.id; b.textContent = m.body;
+    var tag = document.createElement('span'); tag.id='e'+m.id; tag.style.cssText='font-size:11px;color:#778;margin-right:6px'; tag.textContent = m.edited_at ? '(معدّلة)' : '';
+    if (mine && Date.now() - new Date(m.created_at).getTime() < 3600000) {
+      var ed = document.createElement('a'); ed.href='#'; ed.textContent=' تعديل'; ed.style.color='#0e6b6b';
+      ed.onclick=function(e){ e.preventDefault(); var ta=document.createElement('textarea'); ta.rows=2; ta.style.width='100%'; ta.value=document.getElementById('b'+m.id).firstChild.nodeValue;
+        var sv=document.createElement('button'); sv.className='btn sm'; sv.type='button'; sv.textContent='حفظ التعديل';
+        sv.onclick=function(){ fetch('/chat/'+m.id+'/edit',{method:'POST',headers:{'Content-Type':'application/json','x-csrf-token':CSRF},body:JSON.stringify({body:ta.value})}).then(function(r){ if(!r.ok) alert('التعديل متاح خلال ساعة من الإرسال'); ta.remove(); sv.remove(); return poll(); }); };
+        d.appendChild(ta); d.appendChild(sv); };
+      h.appendChild(ed);
+    }
+    d.appendChild(h); d.appendChild(b); b.appendChild(tag); box.appendChild(d); if (m.id > last) last = m.id;
   }
   var initial = <%- JSON.stringify(rows) %>;
   initial.forEach(add); box.scrollTop = box.scrollHeight;
@@ -30,6 +39,7 @@
     fetch('/chat/messages?after='+last,{credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){
       var atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
       (j.hidden||[]).forEach(function(id){ var e=document.getElementById('m'+id); if(e) e.remove(); });
+      (j.edited||[]).forEach(function(x){ var bb=document.getElementById('b'+x.id); if(bb && bb.firstChild && bb.firstChild.nodeValue!==x.body){ bb.firstChild.nodeValue=x.body; } var tg=document.getElementById('e'+x.id); if(tg) tg.textContent='(معدّلة)'; });
       j.rows.forEach(add); if (atBottom) box.scrollTop = box.scrollHeight;
     }).catch(function(){});
   }

@@ -8,3 +8,4 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   hidden_by INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS chat_messages_id_idx ON chat_messages (id DESC);
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
