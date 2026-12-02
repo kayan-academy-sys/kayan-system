@@ -50,6 +50,12 @@
     <% report.channelRows.forEach(c => { %><span class="badge gray"><%= c.k %> (<%= c.n %>)</span><% }) %>
   </div>
 
+  <h3 style="margin-top:16px">ربط الكورسات (كتابة الشيت ← القائمة المعتمدة)</h3>
+  <table>
+    <tr><th>المكتوب في الشيت</th><th>عدد</th><th>بيتربط بـ</th></tr>
+    <% report.courseMapRows.forEach(m => { %><tr><td><%= m.k %></td><td><%= m.n %></td><td><%= m.target || '— بدون كورس (مراجعة يدوية)' %></td></tr><% }) %>
+  </table>
+
   <h3 style="margin-top:16px">التابات</h3>
   <table>
     <tr><th>التاب</th><th>السنة</th><th>الشهر</th><th>صفوف</th></tr>

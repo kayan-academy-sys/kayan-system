@@ -104,6 +104,28 @@ function splitOwnerHistory(courseText) {
   return { course: txt.replace(m[0], '').replace(/[\s,،-]+/g, ' ').trim(), owner };
 }
 
+// ربط كتابة الشيت الحرة بقائمة الكورسات المعتمدة. اللي مش واضح يفضل بدون كورس ويتعرض في التقرير.
+const C_DM = 'كورس التسويق الالكتروني', C_GR = 'كورس الجرافيك', C_MO = 'كورس التصوير ومونتاج الفيديوهات', C_AI = 'كورس الـ AI', SVC = 'خدمات الأجنسي';
+const P = { 'dm+gr': 'باقة التسويق + الجرافيك', 'dm+mo': 'باقة التسويق + التصوير والمونتاج', 'gr+mo': 'باقة الجرافيك + التصوير والمونتاج', full: 'دبلومة كاملة' };
+function mapCourse(text) {
+  const s = String(text || '').replace(/[\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
+  if (!s.trim()) return { course: null, package: null, service: null };
+  const dm = /ماركت|تسويق|ديجيتال|داجيتال|دايجيتال|ديجتال|digital/.test(s);
+  const gr = /جرافيك|جرافك|ديزاين|graphic/.test(s);
+  const mo = /مونتاج|تصوير|فيديو/.test(s);
+  const ai = /\bai\b|ذكاء/.test(s);
+  const dip = /دبلوم/.test(s);
+  const agency = /اجينسي|ايجنسي|اجنسي|ايجينسي|ايجنسى|اجينسى|agency/.test(s);
+  const none = { course: null, package: null, service: null };
+  if (dip || (dm && gr && mo)) return { course: null, package: P.full, service: null };
+  const n = [dm, gr, mo].filter(Boolean).length;
+  if (n === 2) return { course: null, package: dm && gr ? P['dm+gr'] : dm && mo ? P['dm+mo'] : P['gr+mo'], service: null };
+  if (n === 1) return { course: dm ? C_DM : gr ? C_GR : C_MO, package: null, service: null };
+  if (ai) return { course: C_AI, package: null, service: null };
+  if (agency) return { course: null, package: null, service: SVC };
+  return none;
+}
+
 function findHeader(rows) {
   for (const r of rows) {
     const joined = r.cells.map(c => cellText(c)).join('|');
@@ -136,7 +158,7 @@ function analyze(buffer) {
   const workbook = readXlsx(buffer);
   const plan = {
     months: [], rows: [], skipped: [], ownerHistory: [],
-    stats: { rows: 0, rowsWithPhone: 0, rowsWithoutPhone: 0, callCells: 0, datedEvents: 0, undatedEvents: 0, duplicatePhones: 0, unmappedActions: {}, channels: {}, statuses: {} }
+    stats: { rows: 0, rowsWithPhone: 0, rowsWithoutPhone: 0, callCells: 0, datedEvents: 0, undatedEvents: 0, duplicatePhones: 0, unmappedActions: {}, channels: {}, statuses: {}, courseMap: {} }
   };
   const phoneSeen = new Map();
 
@@ -183,6 +205,13 @@ function analyze(buffer) {
       const courseInfo = splitOwnerHistory(cells[cols.course]);
       if (courseInfo.owner) plan.ownerHistory.push({ sheet: sheet.name, row: r.rowNum, phone: key, ...courseInfo.owner });
 
+      const mp = mapCourse(courseInfo.course);
+      if (courseInfo.course) {
+        const key2 = courseInfo.course;
+        const tgt = mp.package || mp.course || mp.service || null;
+        const e = plan.stats.courseMap[key2] || (plan.stats.courseMap[key2] = { target: tgt, n: 0 });
+        e.n++;
+      }
       const callDate = parseDate(cells[cols.callDate], ref);
       const events = [];
       cols.calls.forEach((ci, idx) => {
@@ -198,7 +227,8 @@ function analyze(buffer) {
 
       plan.rows.push({
         sheet: sheet.name, row: r.rowNum, name, phone: key, aliases: phones.aliases,
-        status, carried, source: channel, course: courseInfo.course || null,
+        status, carried, source: channel, course: courseInfo.course || null, mapped: mapCourse(courseInfo.course),
+        status2: null,
         callDate: callDate.date, followUpText, followUpDate: followUpDate.date,
         events
       });
@@ -216,13 +246,23 @@ async function commit(plan, { q, tx, actorId = null } = {}) {
   const courseId = async (c, name) => {
     if (!name) return null;
     if (courseCache.has(name)) return courseCache.get(name);
-    const { rows } = await c.query(`SELECT id FROM courses WHERE name ILIKE $1 ORDER BY id LIMIT 1`, [name]);
+    const { rows } = await c.query(`SELECT id FROM courses WHERE name = $1 ORDER BY id LIMIT 1`, [name]);
     const id = rows[0] ? rows[0].id : null;
     if (!id) result.coursesMissing.add(name);
     courseCache.set(name, id);
     return id;
   };
 
+  const pkgCache = new Map();
+  const packageId = async (c, name) => {
+    if (!name) return null;
+    if (pkgCache.has(name)) return pkgCache.get(name);
+    const { rows } = await c.query(`SELECT id FROM packages WHERE name = $1 ORDER BY id LIMIT 1`, [name]);
+    const id = rows[0] ? rows[0].id : null;
+    if (!id) result.coursesMissing.add(name);
+    pkgCache.set(name, id);
+    return id;
+  };
   for (const row of plan.rows) {
     const ref = monthFromName(row.sheet);
     const monthStart = ref && ref.month ? MONTH_START(ref.year, ref.month) : (row.callDate || null);
@@ -246,14 +286,17 @@ async function commit(plan, { q, tx, actorId = null } = {}) {
       let leadId;
       if (existing.rowCount) {
         leadId = existing.rows[0].id;
-        await c.query(`UPDATE leads SET status=$1, carried_over=$2, next_follow_up_at=$3, updated_at=now() WHERE id=$4`,
-          [row.status, row.carried, row.followUpDate, leadId]);
+        const cid0 = await courseId(c, row.mapped.course || row.mapped.service);
+        const pid0 = await packageId(c, row.mapped.package);
+        await c.query(`UPDATE leads SET status=$1, carried_over=$2, next_follow_up_at=$3, course_id=$5, package_id=$6, updated_at=now() WHERE id=$4`,
+          [row.status, row.carried, row.followUpDate, leadId, cid0, pid0]);
         result.leadsUpdated++;
       } else {
-        const cid = await courseId(c, row.course);
-        const ins = await c.query(`INSERT INTO leads (customer_id, course_id, source, status, carried_over, next_follow_up_at, created_by, created_at, updated_at, source_ref)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,$9) RETURNING id`,
-          [customerId, cid, row.source, row.status, row.carried, row.followUpDate, actorId, created, leadRef]);
+        const cid = await courseId(c, row.mapped.course || row.mapped.service);
+        const pid = await packageId(c, row.mapped.package);
+        const ins = await c.query(`INSERT INTO leads (customer_id, course_id, package_id, source, status, carried_over, next_follow_up_at, created_by, created_at, updated_at, source_ref)
+          VALUES ($1,$2,$10,$3,$4,$5,$6,$7,$8,$8,$9) RETURNING id`,
+          [customerId, cid, row.source, row.status, row.carried, row.followUpDate, actorId, created, leadRef, pid]);
         leadId = ins.rows[0].id;
         result.leadsCreated++;
       }
@@ -289,4 +332,4 @@ async function commit(plan, { q, tx, actorId = null } = {}) {
   return result;
 }
 
-module.exports = { analyze, commit, normalizePhones, parseDate, monthFromName, splitOwnerHistory, mapChannel };
+module.exports = { mapCourse, analyze, commit, normalizePhones, parseDate, monthFromName, splitOwnerHistory, mapChannel };

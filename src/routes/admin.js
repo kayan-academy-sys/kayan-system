@@ -117,6 +117,7 @@ function sheetReport(plan) {
     dateRange,
     statusRows: Object.entries(plan.stats.statuses).map(([k, n]) => ({ key: k, ar: LS.ar(k), en: LS.en(k), tone: LS.tone(k), n })).sort((a, b) => b.n - a.n),
     channelRows: Object.entries(plan.stats.channels).map(([k, n]) => ({ k, n })).sort((a, b) => b.n - a.n),
+    courseMapRows: Object.entries(plan.stats.courseMap).map(([k, v]) => ({ k, target: v.target, n: v.n })).sort((a, b) => b.n - a.n),
     skipped: plan.skipped.slice(0, 60),
     skippedTotal: plan.skipped.length,
     ownerHistory: plan.ownerHistory.length,
