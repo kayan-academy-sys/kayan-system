@@ -4,6 +4,7 @@ const { requireAuth, requireCap } = require('../middleware/auth');
 const { audit } = require('../lib/audit');
 const { can } = require('../lib/permissions');
 const { autoAssign, distributeLeads, presentSalesStaff } = require('../lib/distribute');
+const { FRESH_SQL, freshLeadsCount, invalidateFreshLeads } = require('../lib/fresh-leads');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -24,6 +25,8 @@ router.get('/', requireCap('leads.view.all', 'leads.view.own'), async (req, res)
   if (req.query.assigned) { params.push(req.query.assigned); filters.push(`l.assigned_to=$${params.length}`); }
   if (req.query.q) { params.push('%' + req.query.q.trim() + '%'); filters.push(`(c.name ILIKE $${params.length} OR c.phone ILIKE $${params.length})`); }
   if (req.query.followup === 'due') { filters.push(`l.next_follow_up_at IS NOT NULL AND l.next_follow_up_at <= now() AND l.status IN ('new','no_answer','interested','need_follow_up')`); }
+  // «فريش ليدز»: لسه محدش سجّل عليها مكالمة
+  if (req.query.fresh === '1') { filters.push(FRESH_SQL); }
   const MONTH_EXPR = `to_char(l.created_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM')`;
   const baseWhere = 'WHERE TRUE ' + cond + (filters.length ? ' AND ' + filters.join(' AND ') : '');
   const baseParams = params.slice();
@@ -45,7 +48,7 @@ router.get('/', requireCap('leads.view.all', 'leads.view.own'), async (req, res)
     ${where} ORDER BY month_key DESC, followup_due DESC, l.id DESC`, qParams);
   const salesUsers = can(req.user.roles, 'leads.view.all')
     ? (await q(`SELECT id, name FROM users WHERE (role IN ('sales_manager','sales_team_leader','sales_staff') OR extra_roles && ARRAY['sales_manager','sales_team_leader','sales_staff']::text[]) AND active=TRUE ORDER BY name`)).rows : [];
-  res.render('leads/index', { title: 'العملاء المحتملون', nav: 'leads', rows, salesUsers, query: req.query, months, month, curMonth });
+  res.render('leads/index', { title: 'الليدز', nav: 'leads', rows, salesUsers, query: req.query, months, month, curMonth, freshCount: await freshLeadsCount(req.user) });
 });
 
 router.get('/new', requireCap('leads.create'), async (req, res) => {
@@ -182,6 +185,7 @@ router.post('/:id/activity', requireCap('leads.edit'), async (req, res) => {
     if (updates.length) await c.query(`UPDATE leads SET ${updates.join(', ')}, updated_at=now() WHERE id=$1`, params);
   });
   await audit(req, 'lead_activity', 'lead', lead.id, { type, status });
+  invalidateFreshLeads(req.user.id);
   res.redirect('/leads/' + lead.id);
 });
 
@@ -196,6 +200,7 @@ router.post('/:id/assign', requireCap('leads.assign'), async (req, res) => {
     await c.query('INSERT INTO lead_assignments (lead_id, from_user_id, to_user_id, assigned_by, reason) VALUES ($1,$2,$3,$4,$5)', [lead.id, lead.assigned_to, toId, req.user.id, req.body.reason || 'إسناد يدوي']);
   });
   await audit(req, 'lead_assigned', 'lead', lead.id, { from: lead.assigned_to, to: toId });
+  invalidateFreshLeads();
   res.redirect('/leads/' + lead.id);
 });
 

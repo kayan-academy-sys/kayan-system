@@ -2,6 +2,7 @@ const express = require('express');
 const { q } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { can } = require('../lib/permissions');
+const { FRESH_SQL } = require('../lib/fresh-leads');
 
 const router = express.Router();
 
@@ -17,6 +18,7 @@ router.get('/', requireAuth, async (req, res) => {
     data.leads = await one(`SELECT
       count(*) FILTER (WHERE l.status='new') AS new_leads,
       count(*) FILTER (WHERE l.status NOT IN ('closed_lost','booked_cash','booked_installment')) AS active_leads,
+      count(*) FILTER (WHERE ${FRESH_SQL}) AS fresh_leads,
       count(*) FILTER (WHERE l.next_follow_up_at IS NOT NULL AND l.next_follow_up_at < now() AND l.status IN ('new','no_answer','interested','need_follow_up')) AS overdue_followups,
       count(*) FILTER (WHERE l.status IN ('booked_cash','booked_installment') AND l.updated_at::date=current_date) AS bookings_today
       FROM leads l WHERE TRUE ${scope}`, params);

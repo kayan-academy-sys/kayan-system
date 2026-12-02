@@ -1,6 +1,6 @@
 <%- include('../partials/top', {title, nav:'leads'}) %>
 <% if (query.notice) { %><div class="alert ok"><%= query.notice %></div><% } %>
-<% const hasFilters = ['q','status','source','assigned','followup'].some(k => query[k]); %>
+<% const hasFilters = ['q','status','source','assigned','followup','fresh'].some(k => query[k]); %>
 <div class="card">
   <details class="filters" data-active="<%= hasFilters?'1':'0' %>" open>
   <summary><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16l-6.5 7.5V19l-3 1.5v-8L4 5z"/></svg> بحث وتصفية</summary>
@@ -16,18 +16,26 @@
         <% salesUsers.forEach(u => { %><option value="<%= u.id %>" <%= String(query.assigned||'')===String(u.id)?'selected':'' %>><%= u.name %></option><% }) %></select></div>
       <% } %>
       <input type="hidden" name="month" value="<%= month %>">
-      <div><label style="white-space:nowrap"><input type="checkbox" name="followup" value="due" style="width:auto" <%= query.followup==='due'?'checked':'' %>> المتابعات المستحقة فقط</label></div>
+      <div><label style="white-space:nowrap"><input type="checkbox" name="fresh" value="1" style="width:auto" <%= query.fresh==='1'?'checked':'' %>> فريش ليدز فقط (محدش اتصل بيه)</label></div>
+      <div><label style="white-space:nowrap"><input type="checkbox" name="followup" value="due" style="width:auto" <%= query.followup==='due'?'checked':'' %>> متابعات مستحقة فقط</label></div>
       <button class="btn ghost">تصفية</button>
     </form>
     <% if (can('leads.create')) { %><a class="btn orange" href="/leads/new">+ عميل جديد</a><% } %>
   </div>
   </details>
   <div class="flex" style="gap:6px;flex-wrap:wrap;margin:8px 0 12px">
-    <% const mq = (m) => { const p = new URLSearchParams(); ['q','status','source','assigned','followup'].forEach(k => { if (query[k]) p.set(k, query[k]); }); p.set('month', m); return '/leads?' + p.toString(); }; %>
+    <% const mq = (m) => { const p = new URLSearchParams(); ['q','status','source','assigned','followup','fresh'].forEach(k => { if (query[k]) p.set(k, query[k]); }); p.set('month', m); return '/leads?' + p.toString(); }; %>
     <% const MN = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر']; %>
     <a class="btn <%= month==='all'?'orange':'ghost' %> sm" href="<%= mq('all') %>">كل الأشهر (<%= months.reduce((a,x)=>a+x.n,0) %>)</a>
     <% if (!months.some(x => x.m === curMonth)) { %><a class="btn <%= month===curMonth?'orange':'ghost' %> sm" href="<%= mq(curMonth) %>"><%= MN[+curMonth.slice(5)-1] %> <%= curMonth.slice(0,4) %> (0)</a><% } %>
     <% months.forEach(x => { %><a class="btn <%= month===x.m?'orange':'ghost' %> sm" href="<%= mq(x.m) %>"><%= MN[+x.m.slice(5)-1] %> <%= x.m.slice(0,4) %> (<%= x.n %>)</a><% }) %>
+  </div>
+  <div class="flex between" style="gap:8px;flex-wrap:wrap;margin:0 0 10px">
+    <% const freshQ = new URLSearchParams(); if (query.fresh !== '1') freshQ.set('fresh','1'); if (month) freshQ.set('month', month); %>
+    <a class="btn <%= query.fresh==='1'?'orange':'ghost' %> sm" href="/leads?<%= freshQ.toString() %>">
+      فريش ليدز <span class="nav-badge" style="margin:0 6px 0 0"><%= freshCount %></span>
+    </a>
+    <span class="muted" style="font-size:12px">ليدز لسه محدش سجّل عليها مكالمة — أول مكالمة تتسجل، تخرج من العدّاد لوحدها.</span>
   </div>
   <table>
     <tr><th>العميل</th><th>الهاتف</th><th>الكورس</th><th>المصدر</th><th>الحالة</th><th>اهتمام</th><th>المسند إليه</th><th>المتابعة القادمة</th><th></th></tr>

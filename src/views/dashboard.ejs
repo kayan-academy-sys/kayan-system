@@ -3,7 +3,8 @@
   <% if (data.leads) { %>
   <div class="stat"><div class="num"><%= data.leads.new_leads %></div><div class="lbl">عملاء جدد</div></div>
   <div class="stat"><div class="num"><%= data.leads.active_leads %></div><div class="lbl">عملاء نشطون</div></div>
-  <div class="stat orange"><div class="num"><%= data.leads.overdue_followups %></div><div class="lbl">متابعات متأخرة</div></div>
+  <div class="stat orange"><div class="num"><%= data.leads.fresh_leads %></div><div class="lbl">فريش ليدز</div></div>
+  <div class="stat orange"><div class="num"><%= data.leads.overdue_followups %></div><div class="lbl">متابعات مستحقة</div></div>
   <div class="stat"><div class="num"><%= data.leads.bookings_today %></div><div class="lbl">حجوزات اليوم</div></div>
   <% } %>
   <% if (data.finance) { %>

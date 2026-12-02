@@ -27,6 +27,11 @@ async function loadUser(req, res, next) {
       req.session = {};
     }
   }
+  // عدّاد «فريش ليدز» للبادج في القائمة الجانبية — صفر لغير مسؤولي المبيعات
+  res.locals.freshLeads = 0;
+  if (req.user) {
+    try { res.locals.freshLeads = await require('../lib/fresh-leads').freshLeadsCount(req.user); } catch (e) { res.locals.freshLeads = 0; }
+  }
   // CSRF token per session
   if (!req.session.csrf) req.session.csrf = crypto.randomBytes(24).toString('hex');
   res.locals.csrf = req.session.csrf;
