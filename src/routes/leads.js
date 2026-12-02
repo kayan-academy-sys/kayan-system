@@ -22,7 +22,6 @@ function scopeLeads(req) {
 router.get('/', requireCap('leads.view.all', 'leads.view.own'), async (req, res) => {
   const { cond, params } = scopeLeads(req);
   const filters = []; 
-  if (req.query.status) { params.push(req.query.status); filters.push(`l.status=$${params.length}`); }
   if (req.query.source) { params.push(req.query.source); filters.push(`l.source=$${params.length}`); }
   if (req.query.assigned) { params.push(req.query.assigned); filters.push(`l.assigned_to=$${params.length}`); }
   if (req.query.q) { params.push('%' + req.query.q.trim() + '%'); filters.push(`(c.name ILIKE $${params.length} OR c.phone ILIKE $${params.length})`); }
@@ -30,15 +29,23 @@ router.get('/', requireCap('leads.view.all', 'leads.view.own'), async (req, res)
   // «فريش ليدز»: لسه محدش سجّل عليها مكالمة
   if (req.query.fresh === '1') { filters.push(FRESH_SQL); }
   const MONTH_EXPR = `to_char(l.created_at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM')`;
+  // «كل الحالات»: نطاق وفلترة بدون فلتر الحالة عشان نعرف عدد كل حالة
+  const whereNoStatus = 'WHERE TRUE ' + cond + (filters.length ? ' AND ' + filters.join(' AND ') : '');
+  const paramsNoStatus = params.slice();
+  if (req.query.status) { params.push(req.query.status); filters.push(`l.status=$${params.length}`); }
   const baseWhere = 'WHERE TRUE ' + cond + (filters.length ? ' AND ' + filters.join(' AND ') : '');
   const baseParams = params.slice();
+  // أعداد الليدز لكل حالة (بنفس الصلاحية والتصفية) — فلتر سريع لكل حالة
+  const statusCounts = (await q(`SELECT l.status, count(*)::int AS n
+    FROM leads l JOIN customers c ON c.id=l.customer_id ${whereNoStatus} GROUP BY 1 ORDER BY 2 DESC`, paramsNoStatus)).rows;
   // الأشهر المتاحة مع عدد الفرص (بنفس نطاق الصلاحية والتصفية)
   const months = (await q(`SELECT ${MONTH_EXPR} AS m, count(*)::int AS n
     FROM leads l JOIN customers c ON c.id=l.customer_id ${baseWhere} GROUP BY 1 ORDER BY 1 DESC`, baseParams)).rows;
   // الشهر: YYYY-MM أو all. الافتراضي الشهر الحالي، وعند البحث بالاسم/الهاتف كل الأشهر
   const curMonth = (await q(`SELECT to_char(now() AT TIME ZONE 'Africa/Cairo', 'YYYY-MM') AS m`)).rows[0].m;
   let month = String(req.query.month || '');
-  if (month !== 'all' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) month = req.query.q ? 'all' : curMonth;
+  // البحث بالاسم/الهاتف أو اختيار حالة = كل الشهور (السيلز يشوف كل ليدز الحالة مع بعض)
+  if (month !== 'all' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) month = (req.query.q || req.query.status) ? 'all' : curMonth;
   // «فريش ليدز» قائمة مفتوحة مش شهرية: من غير تحديد شهر، اعرض كل الشهور
   if (req.query.fresh === '1' && !req.query.month) month = 'all';
   let where = baseWhere; const qParams = baseParams.slice();
@@ -52,7 +59,7 @@ router.get('/', requireCap('leads.view.all', 'leads.view.own'), async (req, res)
     ${where} ORDER BY month_key DESC, followup_due DESC, l.id DESC`, qParams);
   const salesUsers = can(req.user.roles, 'leads.view.all')
     ? (await q(`SELECT id, name FROM users WHERE (role IN ('sales_manager','sales_team_leader','sales_staff') OR extra_roles && ARRAY['sales_manager','sales_team_leader','sales_staff']::text[]) AND active=TRUE ORDER BY name`)).rows : [];
-  res.render('leads/index', { title: 'الليدز', nav: 'leads', rows, salesUsers, query: req.query, months, month, curMonth, freshCount: await freshLeadsCount(req.user) });
+  res.render('leads/index', { title: 'الليدز', nav: 'leads', rows, salesUsers, query: req.query, months, month, curMonth, statusCounts, freshCount: await freshLeadsCount(req.user) });
 });
 
 router.get('/new', requireCap('leads.create'), async (req, res) => {

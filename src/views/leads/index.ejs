@@ -15,7 +15,7 @@
       <div><label>الموظف</label><select name="assigned"><option value="">الكل</option>
         <% salesUsers.forEach(u => { %><option value="<%= u.id %>" <%= String(query.assigned||'')===String(u.id)?'selected':'' %>><%= u.name %></option><% }) %></select></div>
       <% } %>
-      <input type="hidden" name="month" value="<%= month %>">
+      <input type="hidden" name="month" value="<%= query.status ? 'all' : month %>">
       <div><label style="white-space:nowrap"><input type="checkbox" name="fresh" value="1" style="width:auto" <%= query.fresh==='1'?'checked':'' %>> فريش ليدز فقط (محدش اتصل بيه)</label></div>
       <div><label style="white-space:nowrap"><input type="checkbox" name="followup" value="due" style="width:auto" <%= query.followup==='due'?'checked':'' %>> متابعات مستحقة فقط</label></div>
       <button class="btn ghost">تصفية</button>
@@ -37,6 +37,11 @@
       فريش ليدز <span class="nav-badge" style="margin:0 6px 0 0"><%= freshCount %></span>
     </a>
     <span class="muted" style="font-size:12px">ليدز لسه محدش سجّل عليها مكالمة — أول مكالمة تتسجل، تخرج من العدّاد لوحدها.</span>
+  </div>
+  <% const stQ = (s) => { const p = new URLSearchParams(); ['q','source','assigned','followup','fresh'].forEach(k => { if (query[k]) p.set(k, query[k]); }); if (s) { p.set('status', s); p.set('month','all'); } else if (month) { p.set('month', month); } return '/leads?' + p.toString(); }; %>
+  <div class="flex" style="gap:6px;flex-wrap:wrap;margin:0 0 12px">
+    <a class="btn <%= !query.status?'orange':'ghost' %> sm" href="<%= stQ('') %>">كل الحالات (<%= (statusCounts||[]).reduce((a,x)=>a+x.n,0) %>)</a>
+    <% (statusCounts||[]).forEach(x => { %><a class="btn <%= query.status===x.status?'orange':'ghost' %> sm" href="<%= stQ(x.status) %>"><%= L.leadStatus[x.status] || x.status %> (<%= x.n %>)</a><% }) %>
   </div>
   <table>
     <tr><th>العميل</th><th>الهاتف</th><th>الكورس</th><th>المصدر</th><th>الحالة</th><th>اهتمام</th><th>المسند إليه</th><th>المتابعة القادمة</th><th></th></tr>
