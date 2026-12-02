@@ -66,7 +66,7 @@ router.post('/', requireCap('orders.create'), async (req, res) => {
         enrollCourses = (await c.query('SELECT course_id FROM package_courses WHERE package_id=$1', [pkg.id])).rows.map(r => r.course_id);
       } else {
         const course = (await c.query(`SELECT * FROM courses WHERE id=$1 AND status='active'`, [course_id])).rows[0];
-        if (!course) throw Object.assign(new Error('الكورس غير متاح.'), { status: 400 });
+        if (!course) throw Object.assign(new Error('الكورس أو الخدمة غير متاحة.'), { status: 400 });
         total = parseFloat(course.base_price);
         orderCourseId = course.id;
         enrollCourses = [course.id];

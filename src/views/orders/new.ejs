@@ -15,9 +15,9 @@
         <select name="kind" id="kind" onchange="document.getElementById('courseBox').style.display=this.value==='package'?'none':'block';document.getElementById('pkgBox').style.display=this.value==='package'?'block':'none'">
           <option value="course">كورس منفرد</option><option value="package">باقة</option>
         </select></div>
-      <div id="courseBox"><label>الكورس</label>
+      <div id="courseBox"><label>الكورس / الخدمة</label>
         <select name="course_id" id="courseSel" onchange="updateGroups()">
-          <% courses.forEach(c => { %><option value="<%= c.id %>" data-price="<%= c.base_price %>" <%= lead && lead.course_id===c.id ? 'selected' : '' %>><%= c.name %> — <%= Number(c.base_price).toLocaleString('ar-EG') %> ج.م</option><% }) %>
+          <optgroup label="كورسات"><% courses.filter(c => c.kind!=='service').forEach(c => { %><option value="<%= c.id %>" data-price="<%= c.base_price %>" <%= lead && lead.course_id===c.id ? 'selected' : '' %>><%= c.name %> — <%= Number(c.base_price).toLocaleString('ar-EG') %> ج.م</option><% }) %></optgroup><optgroup label="خدمات"><% courses.filter(c => c.kind==='service').forEach(c => { %><option value="<%= c.id %>" data-price="<%= c.base_price %>" <%= lead && lead.course_id===c.id ? 'selected' : '' %>><%= c.name %> — <%= Number(c.base_price).toLocaleString('ar-EG') %> ج.م</option><% }) %></optgroup>
         </select></div>
       <div id="pkgBox" style="display:none"><label>الباقة</label>
         <select name="package_id" id="pkgSel" onchange="updateGroups()">

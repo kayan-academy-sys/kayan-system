@@ -6,7 +6,7 @@
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="form-row">
       <div><label>اسم/كود المجموعة *</label><input name="name" required placeholder="GRP-DM-02"></div>
-      <div><label>الكورس *</label><select name="course_id"><% courses.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></div>
+      <div><label>الكورس *</label><select name="course_id"><% courses.filter(c => c.kind !== 'service').forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></div>
       <div><label>المدرب</label><select name="trainer_id"><option value="">—</option><% trainers.forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></div>
       <div><label>السعة</label><input type="number" min="1" name="capacity" value="20"></div>
     </div>

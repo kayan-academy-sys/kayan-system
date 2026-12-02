@@ -10,13 +10,14 @@ router.get('/', async (req, res) => {
   const { rows } = await q(`SELECT c.*,
     (SELECT count(*) FROM groups g WHERE g.course_id=c.id AND g.status IN ('open','nearly_full','running')) AS groups_count
     FROM courses c ORDER BY c.id`);
-  res.render('courses/index', { title: 'الكورسات', nav: 'courses', rows, error: null });
+  res.render('courses/index', { title: 'الكورسات والخدمات', nav: 'courses', rows, error: null });
 });
 
 router.post('/', requireCap('courses.manage'), async (req, res) => {
   const { name, description, base_price, duration_weeks, lectures_count, status } = req.body;
-  await q('INSERT INTO courses (name, description, base_price, duration_weeks, lectures_count, status) VALUES ($1,$2,$3,$4,$5,$6)',
-    [name.trim(), description || null, parseFloat(base_price) || 0, parseInt(duration_weeks) || null, parseInt(lectures_count) || null, status === 'inactive' ? 'inactive' : 'active']);
+  const kind = req.body.kind === 'service' ? 'service' : 'course';
+  await q('INSERT INTO courses (name, description, base_price, duration_weeks, lectures_count, status, kind) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+    [name.trim(), description || null, parseFloat(base_price) || 0, parseInt(duration_weeks) || null, parseInt(lectures_count) || null, status === 'inactive' ? 'inactive' : 'active', kind]);
   await audit(req, 'course_created', 'course', null, { name, base_price });
   res.redirect('/courses');
 });

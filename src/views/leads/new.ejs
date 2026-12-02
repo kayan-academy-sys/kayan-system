@@ -12,7 +12,7 @@
     <div class="form-row">
       <div><label>البريد الإلكتروني</label><input type="email" name="email" dir="ltr" value="<%= old.email || '' %>"></div>
       <div><label>الكورس المطلوب</label><select name="course_id"><option value="">غير محدد</option>
-        <% courses.forEach(c => { %><option value="<%= c.id %>" <%= String(old.course_id||'')===String(c.id)?'selected':'' %>><%= c.name %></option><% }) %></select></div>
+        <optgroup label="كورسات"><% courses.filter(c=>c.kind!=='service').forEach(c => { %><option value="<%= c.id %>" <%= String(old.course_id||'')===String(c.id)?'selected':'' %>><%= c.name %></option><% }) %></optgroup><optgroup label="خدمات"><% courses.filter(c=>c.kind==='service').forEach(c => { %><option value="<%= c.id %>" <%= String(old.course_id||'')===String(c.id)?'selected':'' %>><%= c.name %></option><% }) %></optgroup></select></div>
       <div><label>المصدر *</label><select name="source" required>
         <% Object.entries(L.leadSource).forEach(([k,v]) => { %><option value="<%= k %>" <%= old.source===k?'selected':'' %>><%= v %></option><% }) %></select></div>
     </div>
