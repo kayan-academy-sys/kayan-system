@@ -13,7 +13,7 @@ async function addEvent(ev) {
   const { rows } = await q(
     `INSERT INTO customer_events (customer_id, kind, title, body, actor_id, actor_name, source, source_ref, occurred_at, visibility, meta)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9, now()),$10,$11)
-     ON CONFLICT (source, source_ref) DO NOTHING
+     ON CONFLICT (source, source_ref) WHERE source_ref IS NOT NULL DO NOTHING
      RETURNING id`,
     [customerId, kind, title, body, actorId, actorName, source, sourceRef, occurredAt, visibility, meta ? JSON.stringify(meta) : null]
   );
@@ -101,6 +101,11 @@ const CTE_ONLY = TIMELINE_SQL.split('SELECT ref, kind, title, body, occurred, ac
 
 async function timeline(customerId, { limit = 40, before = null, kinds = null } = {}) {
   const { rows } = await q(TIMELINE_SQL, [customerId, before, limit, kinds]);
+  const LS = require('./lead-status');
+  // مفاتيح الحالة الإنجليزية تتعرض بالعربي زي باقي النظام
+  for (const r of rows) {
+    if (r.kind === 'status_change' && r.title) r.title = r.title.replace(/ — (\w+)$/, (m, k) => LS.isValid(k) ? ' — ' + LS.ar(k) : m);
+  }
   return rows;
 }
 
