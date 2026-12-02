@@ -6,6 +6,7 @@
     <table>
       <tr><th>المجموعة</th><td><%= group.name %></td></tr>
       <tr><th>الكورس</th><td><%= group.course_name %></td></tr>
+      <tr><th>الفرع</th><td><%= group.branch || '—' %></td></tr>
       <tr><th>المدرب</th><td><%= group.trainer_name || '—' %></td></tr>
       <tr><th>البداية / النهاية</th><td class="muted"><%= group.start_date ? new Date(group.start_date).toLocaleDateString('ar-EG') : '—' %> → <%= group.end_date ? new Date(group.end_date).toLocaleDateString('ar-EG') : '—' %></td></tr>
       <tr><th>الأيام والمواعيد</th><td class="muted"><%= group.days_of_week || '—' %> | <%= group.time_from ? String(group.time_from).slice(0,5) : '' %> - <%= group.time_to ? String(group.time_to).slice(0,5) : '' %></td></tr>
@@ -29,6 +30,7 @@
           <div><label>من</label><input type="time" name="time_from" value="<%= group.time_from ? String(group.time_from).slice(0,5) : '' %>"></div>
           <div><label>إلى</label><input type="time" name="time_to" value="<%= group.time_to ? String(group.time_to).slice(0,5) : '' %>"></div>
           <div><label>المدرب (ID)</label><input type="number" name="trainer_id" value="<%= group.trainer_id || '' %>"></div>
+          <div><label>الفرع</label><select name="branch"><option value="" <%= !group.branch?'selected':'' %>>—</option><option value="الدقي" <%= group.branch==='الدقي'?'selected':'' %>>الدقي</option><option value="مدينة نصر" <%= group.branch==='مدينة نصر'?'selected':'' %>>مدينة نصر</option></select></div>
         </div>
         <button class="btn sm mt">حفظ</button>
       </form>

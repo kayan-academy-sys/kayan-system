@@ -21,7 +21,7 @@
     <div>
       <h2 style="border:none;margin:0;padding:0;font-size:22px"><%= customer.name %></h2>
       <div class="muted" style="margin-top:4px" dir="ltr"><%= customer.phone %><%= customer.email ? ' · ' + customer.email : '' %></div>
-      <div class="muted" style="font-size:12px;margin-top:4px">عميل منذ <%= new Date(customer.created_at).toLocaleDateString('ar-EG') %></div>
+      <div class="muted" style="font-size:12px;margin-top:4px">عميل منذ <%= new Date(firstSeen || customer.created_at).toLocaleDateString('ar-EG') %></div>
     </div>
     <div class="flex" style="gap:8px;flex-wrap:wrap;align-items:center">
       <% if (st.last_status) { %>

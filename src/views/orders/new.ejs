@@ -62,7 +62,7 @@ function updateGroups() {
   const box = document.getElementById('groupsBox');
   box.innerHTML = courseIds.map(cid => {
     const gs = groups.filter(g => g.course_id === cid);
-    const opts = gs.map(g => `<option value="${g.id}">${g.name} — ${g.course_name} (${g.trainer_name||'بدون مدرب'}) تبدأ ${g.start_date?String(g.start_date).slice(0,10):'—'} | ${g.days||''} ${g.from}-${g.to} | متاح ${g.capacity-g.booked}</option>`).join('');
+    const opts = gs.map(g => `<option value="${g.id}">${g.name} — ${g.course_name} (${g.trainer_name||'بدون مدرب'}) ${g.branch?g.branch+' | ':''}تبدأ ${g.start_date?String(g.start_date).slice(0,10):'—'} | ${g.days||''} ${g.from}-${g.to} | متاح ${g.capacity-g.booked}</option>`).join('');
     return `<div class="form-row"><div style="grid-column:1/-1"><label>مجموعة الكورس #${cid}</label>
       <select name="group_${cid}"><option value="">تحدد لاحقًا</option>${opts}</select></div></div>`;
   }).join('');

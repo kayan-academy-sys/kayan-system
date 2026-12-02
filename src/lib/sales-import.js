@@ -34,7 +34,8 @@ function monthFromName(name) {
 }
 
 // تاريخ من نص «9/29» أو «28\7 الساعة 4» أو رقم تسلسلي — السنة من الشهر المرجعي
-function parseDate(value, ref) {
+// opts.noFuture: للمكالمات (أحداث ماضية) — لو السنة متخمّنة (مش من اسم التبويب) والتاريخ طلع في المستقبل نطرح سنة
+function parseDate(value, ref, opts) {
   if (value == null || value === '') return { date: null, undated: true };
   if (typeof value === 'number' && value > 20000 && value < 60000) {
     const d = serialToDate(value);
@@ -49,6 +50,10 @@ function parseDate(value, ref) {
     if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
       let y = ref && ref.year ? ref.year : new Date().getFullYear();
       if (ref && ref.month && mo > ref.month) y -= 1; // تاريخ في شهر لاحق = سنة سابقة
+      if (opts && opts.noFuture && !(ref && ref.year)) { // سنة متخمّنة ومكالمة في المستقبل = السنة اللي فاتت
+        const guess = new Date(Date.UTC(y, mo - 1, d));
+        if (guess.getTime() > Date.now() + 86400000) y -= 1;
+      }
       const t = new Date(Date.UTC(y, mo - 1, d));
       if (t.getUTCMonth() !== mo - 1 || t.getUTCDate() !== d) return { date: null, undated: true }; // مثل 31/9 مش تاريخ حقيقي
       return { date: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`, undated: false };
@@ -212,13 +217,13 @@ function analyze(buffer) {
         const e = plan.stats.courseMap[key2] || (plan.stats.courseMap[key2] = { target: tgt, n: 0 });
         e.n++;
       }
-      const callDate = parseDate(cells[cols.callDate], ref);
+      const callDate = parseDate(cells[cols.callDate], ref, { noFuture: true });
       const events = [];
       cols.calls.forEach((ci, idx) => {
         const text = cellText(cells[ci]);
         if (!text) return;
         plan.stats.callCells++;
-        const d = parseDate(text, ref);
+        const d = parseDate(text, ref, { noFuture: true });
         if (d.undated) plan.stats.undatedEvents++; else plan.stats.datedEvents++;
         events.push({ col: ci, n: idx + 1, text, date: d.date || (ref && ref.month ? MONTH_START(ref.year, ref.month) : null), undated: d.undated });
       });

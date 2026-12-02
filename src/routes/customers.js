@@ -64,7 +64,11 @@ router.get('/:id', async (req, res) => {
       (SELECT count(*)::int FROM enrollments e WHERE e.customer_id=$1 AND e.status='active') AS active_enrollments,
       (SELECT count(*)::int FROM lead_activities a JOIN leads l ON l.id=a.lead_id WHERE l.customer_id=$1 AND a.type='call') AS calls_count,
       (SELECT max(a.created_at) FROM lead_activities a JOIN leads l ON l.id=a.lead_id WHERE l.customer_id=$1 AND a.type='call') AS last_call_at`, [customer.id])).rows[0];
-  res.render('customers/detail', { title: 'ملف العميل: ' + customer.name, nav: 'leads', customer, leads, orders, enrollments, mergeCandidates: candidates, canMerge: can(req.user.roles, 'leads.delete'), tab, events, hasMore, counts, summary, kinds, before });
+  const firstSeen = (await q(`SELECT LEAST($2::timestamptz,
+      (SELECT min(l.created_at) FROM leads l WHERE l.customer_id=$1),
+      (SELECT min(a.created_at) FROM lead_activities a JOIN leads l ON l.id=a.lead_id WHERE l.customer_id=$1),
+      (SELECT min(ce.occurred_at) FROM customer_events ce WHERE ce.customer_id=$1)) AS fs`, [customer.id, customer.created_at])).rows[0].fs;
+  res.render('customers/detail', { title: 'ملف العميل: ' + customer.name, nav: 'leads', customer, firstSeen, leads, orders, enrollments, mergeCandidates: candidates, canMerge: can(req.user.roles, 'leads.delete'), tab, events, hasMore, counts, summary, kinds, before });
 });
 
 // ملاحظة على ملف العميل من الريسبشن أو السيلز — تتحفظ في التايم لاين وتفضل للأبد
