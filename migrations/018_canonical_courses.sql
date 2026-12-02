@@ -2,12 +2,17 @@
 -- الأسعار صفر مؤقتًا: الأدمن يحدد السعر من صفحة الكورسات والباقات قبل أي حجز.
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS package_id INT REFERENCES packages(id);
 
-INSERT INTO courses (name, base_price, status, kind) VALUES
-  ('كورس التسويق الالكتروني', 0, 'active', 'course'),
-  ('كورس الجرافيك', 0, 'active', 'course'),
-  ('كورس التصوير ومونتاج الفيديوهات', 0, 'active', 'course'),
-  ('كورس الـ AI', 0, 'inactive', 'course'),
-  ('خدمات الأجنسي', 0, 'active', 'service')
+-- حماية: القائمة المعتمدة تُزرع فقط على قاعدة فاضية (نسخة تجريبية/جديدة).
+-- قاعدة الإنتاج فيها كورسات حقيقية بأسماء الإدارة، فلا نضيف فوقها كورسات مكررة.
+INSERT INTO courses (name, base_price, status, kind)
+SELECT v.name, 0, v.status, v.kind FROM (VALUES
+  ('كورس التسويق الالكتروني', 'active', 'course'),
+  ('كورس الجرافيك', 'active', 'course'),
+  ('كورس التصوير ومونتاج الفيديوهات', 'active', 'course'),
+  ('كورس الـ AI', 'inactive', 'course'),
+  ('خدمات الأجنسي', 'active', 'service')
+) AS v(name, status, kind)
+WHERE NOT EXISTS (SELECT 1 FROM courses)
 ON CONFLICT (name) DO NOTHING;
 
 INSERT INTO packages (name, description, price, status)
