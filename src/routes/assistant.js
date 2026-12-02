@@ -112,13 +112,16 @@ async function runIntent(intent, question, user) {
 
 // أسماء العملاء/الموظفين اللي ظاهرة في السؤال — بتتشال قبل أي إرسال خارجي
 async function namesInQuestion(question) {
-  try {
-    const { rows } = await q(`SELECT name FROM customers WHERE position(lower(name) in lower($1)) > 0 LIMIT 20
-      UNION SELECT name FROM users WHERE position(lower(name) in lower($1)) > 0 LIMIT 20`, [String(question || '')]);
-    return rows.map((r) => r.name).filter(Boolean);
-  } catch (e) {
-    return [];
+  const text = String(question || '');
+  const names = [];
+  // استعلامين منفصلين بدل UNION بحدّين (Postgres بيرفض الصيغة القديمة)
+  for (const table of ['customers', 'users']) {
+    try {
+      const { rows } = await q(`SELECT name FROM ${table} WHERE position(lower(name) in lower($1)) > 0 LIMIT 20`, [text]);
+      for (const r of rows) if (r.name) names.push(r.name);
+    } catch (e) { /* الجدول مش موجود أو الاستعلام فشل: منكملش بأسماء ناقصة */ }
   }
+  return names;
 }
 
 // ---------- الإجابة ----------
