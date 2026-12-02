@@ -2,6 +2,7 @@
 <div class="grid c2">
   <div class="card">
     <h2>بيانات المجموعة</h2>
+    <p class="muted" style="font-size:12px;margin:-4px 0 8px">كل حاجة عن الدفعة: الكورس، المدرب، المواعيد، والسعة. الحالة بتتغير لوحدها لما الأماكن تقرب تخلص.</p>
     <table>
       <tr><th>المجموعة</th><td><%= group.name %></td></tr>
       <tr><th>الكورس</th><td><%= group.course_name %></td></tr>
@@ -36,6 +37,7 @@
   </div>
   <div class="card">
     <h2>الطلاب المسجلون (<%= booked %>)</h2>
+    <p class="muted" style="font-size:12px;margin:-4px 0 8px">الطلاب اللي دفعوا واتسجلوا فعلًا. غياب أي طالب بيتسجل في «جدول المحاضرات» تحت.</p>
     <table>
       <tr><th>الاسم</th><th>الهاتف</th><th>تاريخ التسجيل</th></tr>
       <% students.forEach(s => { %>
@@ -47,6 +49,7 @@
 </div>
 <div class="card">
   <div class="flex between" style="margin-bottom:10px"><h2 style="border:none;margin:0;padding:0">جدول المحاضرات</h2>
+    <p class="muted" style="font-size:12px;margin:-4px 0 8px">كل محاضرة ليها تاريخ وحالة، ومن هنا بتتسجل الغياب والحضور.</p>
   <% if (canManage) { %>
   <details><summary class="btn sm">+ إضافة محاضرة</summary>
     <form method="post" action="/groups/<%= group.id %>/sessions" class="form-row mt">

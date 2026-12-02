@@ -3,6 +3,7 @@ const { q, pool } = require('../db');
 const { getSetting } = require('./settings');
 const { notify, notifyRole } = require('./notify');
 const { ACTIVE_SQL } = require('./lead-status');
+const { addEvent } = require('./customer-events');
 
 async function runJob(name, fn) {
   const { rows } = await q('INSERT INTO job_runs (job, status) VALUES ($1, $2) RETURNING id', [name, 'success']);
@@ -133,7 +134,93 @@ async function dailyLeadDistribution() {
   return runJob('daily_lead_distribution', async () => distributeLeads(null, null, 'توزيع يومي'));
 }
 
-const JOBS = { daily_lead_distribution: dailyLeadDistribution, followup_reminders: followupReminders, reassign_stale_leads: reassignStaleLeads, installment_alerts: installmentAlerts, group_fullness: groupFullnessAlerts };
+
+// 6) تسجيل تلقائي: «العميل خلص المجموعة» — يُكتب في تايم لاين العميل من غير ما حد يفتكر
+async function groupCompletionEvents() {
+  return runJob('group_completion_events', async () => {
+    const { rows } = await q(`
+      SELECT g.id AS group_id, g.name AS group_name, co.name AS course_name, e.customer_id
+      FROM groups g
+      JOIN enrollments e ON e.group_id=g.id AND e.status='active'
+      LEFT JOIN courses co ON co.id=g.course_id
+      WHERE g.status='finished'
+        AND NOT EXISTS (SELECT 1 FROM customer_events ce WHERE ce.source='auto' AND ce.source_ref='group_finished:'||g.id||':'||e.customer_id)`);
+    let count = 0;
+    for (const r of rows) {
+      const id = await addEvent({
+        customerId: r.customer_id, kind: 'group_finished',
+        title: 'خلص المجموعة: ' + r.group_name,
+        body: (r.course_name ? r.course_name + ' — ' : '') + 'اتسجل تلقائيًا عند انتهاء المجموعة',
+        source: 'auto', sourceRef: 'group_finished:' + r.group_id + ':' + r.customer_id
+      });
+      if (id) count++;
+    }
+    return { events: count };
+  });
+}
+
+// 7) تسجيل تلقائي: غياب متكرر (غيابين ورا بعض على الأقل) — إشارة إن العميل «محضرش النص التاني»
+async function attendanceGapEvents() {
+  return runJob('attendance_gap_events', async () => {
+    const { rows } = await q(`
+      WITH last_sessions AS (
+        SELECT s.id, s.group_id, s.session_date,
+               row_number() OVER (PARTITION BY s.group_id ORDER BY s.session_date DESC) AS rn
+        FROM sessions s WHERE s.status='done'
+      ),
+      absences AS (
+        SELECT a.enrollment_id, e.customer_id, e.group_id, count(*)::int AS n
+        FROM attendance a
+        JOIN enrollments e ON e.id=a.enrollment_id
+        JOIN last_sessions ls ON ls.id=a.session_id AND ls.rn <= 4
+        WHERE a.status IN ('absent','late')
+        GROUP BY 1,2,3 HAVING count(*) >= 2
+      )
+      SELECT ab.customer_id, ab.group_id, ab.n, g.name AS group_name
+      FROM absences ab JOIN groups g ON g.id=ab.group_id
+      WHERE NOT EXISTS (SELECT 1 FROM customer_events ce WHERE ce.source='auto' AND ce.source_ref='attendance_gap:'||ab.group_id||':'||ab.customer_id)`);
+    let count = 0;
+    for (const r of rows) {
+      const id = await addEvent({
+        customerId: r.customer_id, kind: 'note_negative',
+        title: 'غياب متكرر في ' + r.group_name,
+        body: r.n + ' غياب/تأخير في آخر المحاضرات — اتسجل تلقائيًا من الحضور',
+        source: 'auto', sourceRef: 'attendance_gap:' + r.group_id + ':' + r.customer_id
+      });
+      if (id) count++;
+    }
+    return { events: count };
+  });
+}
+
+// 8) تسجيل تلقائي: مشكلة تحصيل — قسط متأخر أكتر من 7 أيام
+async function collectionIssueEvents() {
+  return runJob('collection_issue_events', async () => {
+    const { rows } = await q(`
+      SELECT i.id AS installment_id, i.amount, i.due_date, o.customer_id, cu.name AS customer_name
+      FROM installments i
+      JOIN installment_plans p ON p.id=i.plan_id
+      JOIN sales_orders o ON o.id=p.order_id
+      JOIN customers cu ON cu.id=o.customer_id
+      WHERE i.status='pending' AND o.status='approved'
+        AND i.due_date < current_date - interval '7 days'
+        AND (SELECT COALESCE(sum(pay.amount),0) FROM payments pay WHERE pay.installment_id=i.id AND pay.status='active') < i.amount
+        AND NOT EXISTS (SELECT 1 FROM customer_events ce WHERE ce.source='auto' AND ce.source_ref='collection:'||i.id)`);
+    let count = 0;
+    for (const r of rows) {
+      const id = await addEvent({
+        customerId: r.customer_id, kind: 'collection_issue',
+        title: 'مشكلة تحصيل: قسط متأخر',
+        body: 'قسط بقيمة ' + Number(r.amount).toLocaleString('ar-EG') + ' ج.م مستحق من ' + String(r.due_date).slice(0, 10),
+        source: 'auto', sourceRef: 'collection:' + r.installment_id
+      });
+      if (id) count++;
+    }
+    return { events: count };
+  });
+}
+
+const JOBS = { daily_lead_distribution: dailyLeadDistribution, followup_reminders: followupReminders, reassign_stale_leads: reassignStaleLeads, installment_alerts: installmentAlerts, group_fullness: groupFullnessAlerts, group_completion_events: groupCompletionEvents, attendance_gap_events: attendanceGapEvents, collection_issue_events: collectionIssueEvents };
 
 async function runAll() {
   const results = {};

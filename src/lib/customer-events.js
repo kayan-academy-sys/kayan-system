@@ -109,4 +109,15 @@ async function timelineCounts(customerId) {
   return rows;
 }
 
-module.exports = { addEvent, timeline, timelineCounts };
+
+// ملخص قصير للي حصل مع العميل — يتبعت للموظف الجديد وقت الإسناد
+async function handoverSummary(customerId, limit = 5) {
+  const events = await timeline(customerId, { limit });
+  if (!events.length) return 'مفيش أحداث مسجلة لسه على العميل ده.';
+  return events.map(e => {
+    const d = e.occurred ? new Date(e.occurred).toISOString().slice(0, 10) : '';
+    return d + ' — ' + e.title + (e.body ? ': ' + String(e.body).slice(0, 90) : '');
+  }).join('\n');
+}
+
+module.exports = { addEvent, timeline, timelineCounts, handoverSummary };

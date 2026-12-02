@@ -5,7 +5,7 @@ const { audit } = require('../lib/audit');
 const { can } = require('../lib/permissions');
 const { autoAssign, distributeLeads, presentSalesStaff } = require('../lib/distribute');
 const { FRESH_SQL, freshLeadsCount, invalidateFreshLeads } = require('../lib/fresh-leads');
-const { addEvent } = require('../lib/customer-events');
+const { addEvent, handoverSummary } = require('../lib/customer-events');
 const { ACTIVE_SQL, WON_SQL, LOST_SQL, isValid: isValidStatus } = require('../lib/lead-status');
 
 const router = express.Router();
@@ -211,6 +211,15 @@ router.post('/:id/assign', requireCap('leads.assign'), async (req, res) => {
     await c.query('UPDATE leads SET assigned_to=$1, assigned_at=now(), updated_at=now() WHERE id=$2', [toId, lead.id]);
     await c.query('INSERT INTO lead_assignments (lead_id, from_user_id, to_user_id, assigned_by, reason) VALUES ($1,$2,$3,$4,$5)', [lead.id, lead.assigned_to, toId, req.user.id, req.body.reason || 'إسناد يدوي']);
   });
+  // تسليم الملف: الموظف الجديد يعرف اللي حصل قبل كده من غير ما يسأل حد
+  const summary = await handoverSummary(lead.customer_id);
+  await addEvent({
+    customerId: lead.customer_id, kind: 'handover',
+    title: 'تسليم الملف إلى ' + target.name,
+    body: summary, actorId: req.user.id, actorName: req.user.name,
+    sourceRef: 'handover:' + lead.id + ':' + Date.now()
+  });
+  await require('../lib/notify').notify(toId, 'handover', 'ملف عميل اتسلم لك', 'ملخص اللي حصل مع العميل:\n' + summary, '/leads/' + lead.id);
   await audit(req, 'lead_assigned', 'lead', lead.id, { from: lead.assigned_to, to: toId });
   invalidateFreshLeads();
   res.redirect('/leads/' + lead.id);

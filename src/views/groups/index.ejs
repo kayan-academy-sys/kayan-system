@@ -27,19 +27,28 @@
     <form method="get" class="flex"><select name="status"><option value="">كل الحالات</option>
       <% Object.entries(L.groupStatus).forEach(([k,v]) => { %><option value="<%= k %>" <%= query.status===k?'selected':'' %>><%= v %></option><% }) %></select>
       <button class="btn ghost sm">تصفية</button></form></div>
+  <p class="muted" style="font-size:12px;margin:0 0 8px">
+    المجموعة = دفعة طلاب في نفس الكورس بنفس المواعيد. عمود <b>الأماكن</b> معناه (المحجوز/السعة)، ولما تقرب تخلص بتبقى برتقالي.
+  </p>
+  <div class="flex" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">
+    <span class="badge teal">مسودة</span><span class="badge green">متاحة للحجز</span>
+    <span class="badge orange">قاربت على الاكتمال</span><span class="badge teal">جارية</span>
+    <span class="badge gray">منتهية</span><span class="badge red">ملغاة</span>
+  </div>
   <table>
-    <tr><th>المجموعة</th><th>الكورس</th><th>المدرب</th><th>البداية</th><th>الأيام/المواعيد</th><th>الأماكن</th><th>الحالة</th><th></th></tr>
+    <tr><th>المجموعة</th><th>الكورس</th><th>المدرب</th><th>البداية</th><th>الأيام/المواعيد</th><th>الأماكن</th><th>المتبقي</th><th>الحالة</th><th></th></tr>
     <% rows.forEach(g => { const avail = g.capacity - g.booked; %>
     <tr>
       <td><b><%= g.name %></b></td><td><%= g.course_name %></td><td><%= g.trainer_name || '—' %></td>
       <td class="muted"><%= g.start_date ? new Date(g.start_date).toLocaleDateString('ar-EG') : '—' %></td>
       <td class="muted"><%= g.days_of_week || '—' %><br><%= g.time_from ? String(g.time_from).slice(0,5) : '' %> - <%= g.time_to ? String(g.time_to).slice(0,5) : '' %></td>
       <td><span class="badge <%= avail<=0?'red':avail<=3?'orange':'green' %>"><%= g.booked %>/<%= g.capacity %></span></td>
+      <td><%= avail<=0 ? 'مكتملة' : avail + ' مكان' %></td>
       <td><span class="badge <%= g.status==='open'?'green':g.status==='nearly_full'?'orange':g.status==='cancelled'?'red':'teal' %>"><%= L.groupStatus[g.status] %></span></td>
       <td><a class="btn ghost sm" href="/groups/<%= g.id %>">فتح</a></td>
     </tr>
     <% }) %>
-    <% if (!rows.length) { %><tr><td colspan="8" class="muted">لا توجد مجموعات.</td></tr><% } %>
+    <% if (!rows.length) { %><tr><td colspan="9" class="muted">لا توجد مجموعات.</td></tr><% } %>
   </table>
 </div>
 <%- include('../partials/bottom') %>
