@@ -8,7 +8,7 @@
       <tr><th>الهاتف</th><td dir="ltr"><%= lead.customer_phone %></td></tr>
       <tr><th>الكورس</th><td><%= lead.course_name || 'غير محدد' %></td></tr>
       <tr><th>المصدر</th><td><%= L.leadSource[lead.source] %></td></tr>
-      <tr><th>الحالة</th><td><span class="badge <%= L.leadStatusTone[lead.status] || 'gray' %>"><%= L.leadStatus[lead.status] %> <span style="font-weight:400;opacity:.8;font-size:10px"><%= L.leadStatusEn[lead.status] %></span></span></td></tr>
+      <tr><th>الحالة</th><td><span class="badge <%= L.leadStatusTone[lead.status] || 'gray' %>"><%= L.leadStatus[lead.status] %></span></td></tr>
       <% if (lead.interest_score) { %><tr><th>درجة الاهتمام</th><td><%= lead.interest_score %>/10</td></tr><% } %>
       <% if (lead.lost_reason) { %><tr><th>سبب الخسارة</th><td><%= lead.lost_reason %></td></tr><% } %>
       <tr><th>المسند إليه</th><td><%= lead.assigned_name || 'غير مسند' %></td></tr>

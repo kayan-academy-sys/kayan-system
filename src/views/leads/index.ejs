@@ -50,7 +50,7 @@
     <tr style="<%= l.followup_due ? 'background:var(--orange-050)' : '' %>">
       <td><%= l.customer_name %><% if (l.month_key === prevMonth) { %> <span class="badge gray" style="font-size:11px">من الشهر اللي فات</span><% } %></td><td dir="ltr"><%= l.customer_phone %></td>
       <td><%= l.course_name || '—' %></td><td><%= L.leadSource[l.source] %></td>
-      <td><span class="badge <%= L.leadStatusTone[l.status] || 'gray' %>" title="<%= L.leadStatusEn[l.status] %>"><%= L.leadStatus[l.status] %></span></td>
+      <td><span class="badge <%= L.leadStatusTone[l.status] || 'gray' %>"><%= L.leadStatus[l.status] %></span></td>
       <td><%= l.interest_score ? l.interest_score + '/10' : '—' %></td>
       <td><%= l.assigned_name || 'غير مسند' %></td>
       <td class="muted"><%= l.next_follow_up_at ? new Date(l.next_follow_up_at).toLocaleString('ar-EG') : '—' %><%= l.followup_due ? ' ⚠️' : '' %></td>

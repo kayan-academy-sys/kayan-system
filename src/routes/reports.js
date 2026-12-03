@@ -2,7 +2,8 @@ const express = require('express');
 const { q } = require('../db');
 const { requireAuth, requireCap } = require('../middleware/auth');
 const { can } = require('../lib/permissions');
-const { WON_SQL } = require('../lib/lead-status');
+const LS = require('../lib/lead-status');
+const { WON_SQL } = LS;
 const { accountBalances } = require('../lib/balances');
 
 const router = express.Router();
@@ -49,7 +50,7 @@ router.get('/sales', requireCap('reports.sales'), async (req, res) => {
     return res.send(csv(rows, [
       { key: 'id', label: '#' }, { key: 'customer_name', label: 'العميل' }, { key: 'phone', label: 'الهاتف' },
       { key: 'course_name', label: 'الكورس' }, { get: r => r.source, label: 'المصدر' },
-      { get: r => r.status, label: 'الحالة' }, { key: 'assigned_name', label: 'الموظف' },
+      { get: r => LS.label(r.status), label: 'الحالة' }, { key: 'assigned_name', label: 'الموظف' },
       { get: r => r.report_date, label: 'التاريخ' }
     ]));
   }
