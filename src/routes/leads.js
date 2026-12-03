@@ -147,7 +147,7 @@ router.get('/monitor', requireCap('leads.monitor'), async (req, res) => {
       count(l.id) FILTER (WHERE l.status NOT IN ('closed_lost',${WON_SQL})) AS active_leads,
       count(l.id) FILTER (WHERE l.status='new') AS new_leads,
       count(l.id) FILTER (WHERE l.next_follow_up_at IS NOT NULL AND l.next_follow_up_at < now() AND l.status IN (${ACTIVE_SQL})) AS overdue,
-      count(l.id) FILTER (WHERE l.status IN (${WON_SQL})) AS booked
+      count(l.id) FILTER (WHERE l.status IN ('booked_cash','booked_installment')) AS booked
     FROM users u LEFT JOIN leads l ON l.assigned_to=u.id
     WHERE (u.role IN ('sales_staff','sales_team_leader') OR u.extra_roles && ARRAY['sales_staff','sales_team_leader']::text[]) AND u.active=TRUE
     GROUP BY u.id, u.name, u.role ORDER BY u.name`)).rows;

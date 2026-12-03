@@ -37,7 +37,7 @@ router.get('/sales', requireCap('reports.sales'), async (req, res) => {
     ${where} ORDER BY l.id DESC ${exportCsv ? '' : 'LIMIT 2000'}`, params);
   const stats = (await q(`SELECT
     count(*) AS total,
-    count(*) FILTER (WHERE l.status IN (${WON_SQL})) AS booked,
+    count(*) FILTER (WHERE l.status IN ('booked_cash','booked_installment')) AS booked,
     count(*) FILTER (WHERE l.status='closed_lost') AS lost,
     count(*) FILTER (WHERE l.status NOT IN ('closed_lost',${WON_SQL})) AS active
     FROM leads l ${where}`, params)).rows[0];

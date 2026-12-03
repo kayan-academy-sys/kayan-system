@@ -53,6 +53,7 @@ tr:hover td{background:#fafdfd}
 .badge.darkblue{background:#cdd8f3;color:#102a6b}
 .badge.lightblue{background:#d9efff;color:#0b5a8f}
 .badge.purple{background:#e6dcf7;color:#4b2a8a}
+.badge.cyan{background:#c8eef0;color:#0a4f55}
 .badge.gray{background:#eee;color:var(--muted)}
 .btn{display:inline-block;border:none;cursor:pointer;font-family:inherit;font-size:14px;font-weight:700;border-radius:9px;padding:8px 16px;background:var(--teal);color:#fff;transition:.15s}
 .btn:hover{background:var(--teal-dark);text-decoration:none}
