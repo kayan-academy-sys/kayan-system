@@ -91,7 +91,7 @@ router.post('/', requireCap('leads.create'), async (req, res) => {
       customerId = ins.rows[0].id;
     }
     // تنبيه تكرار: فرصة نشطة لنفس الكورس
-    const dup = await c.query(`SELECT id FROM leads WHERE customer_id=$1 AND course_id IS NOT DISTINCT FROM $2 AND status NOT IN ('closed_lost','booked_cash','booked_installment')`, [customerId, course_id || null]);
+    const dup = await c.query(`SELECT id FROM leads WHERE customer_id=$1 AND course_id IS NOT DISTINCT FROM $2 AND status NOT IN ('closed_lost',${WON_SQL})`, [customerId, course_id || null]);
     const lead = await c.query('INSERT INTO leads (customer_id, course_id, source, created_by, status) VALUES ($1,$2,$3,$4,$5) RETURNING id',
       [customerId, course_id || null, source, req.user.id, 'new']);
     return { customerId, leadId: lead.rows[0].id, existed: existing.rowCount > 0, dupOpen: dup.rowCount > 0 };
@@ -144,10 +144,10 @@ router.post('/distribution/run', requireCap('leads.assign'), async (req, res) =>
 router.get('/monitor', requireCap('leads.monitor'), async (req, res) => {
   const staffStats = (await q(`
     SELECT u.id, u.name, u.role,
-      count(l.id) FILTER (WHERE l.status NOT IN ('closed_lost','booked_cash','booked_installment')) AS active_leads,
+      count(l.id) FILTER (WHERE l.status NOT IN ('closed_lost',${WON_SQL})) AS active_leads,
       count(l.id) FILTER (WHERE l.status='new') AS new_leads,
       count(l.id) FILTER (WHERE l.next_follow_up_at IS NOT NULL AND l.next_follow_up_at < now() AND l.status IN (${ACTIVE_SQL})) AS overdue,
-      count(l.id) FILTER (WHERE l.status IN ('booked_cash','booked_installment')) AS booked
+      count(l.id) FILTER (WHERE l.status IN (${WON_SQL})) AS booked
     FROM users u LEFT JOIN leads l ON l.assigned_to=u.id
     WHERE (u.role IN ('sales_staff','sales_team_leader') OR u.extra_roles && ARRAY['sales_staff','sales_team_leader']::text[]) AND u.active=TRUE
     GROUP BY u.id, u.name, u.role ORDER BY u.name`)).rows;
@@ -196,7 +196,7 @@ router.post('/:id/activity', requireCap('leads.edit'), async (req, res) => {
     if (status && validStatus.includes(status)) {
       params.push(status); updates.push(`status=$${params.length}`);
       if (status === 'closed_lost') { params.push(lost_reason || null); updates.push(`lost_reason=$${params.length}`); }
-      if (status === 'interested' && score) { params.push(score); updates.push(`interest_score=$${params.length}`); }
+      if (status === 'in_progress' && score) { params.push(score); updates.push(`interest_score=$${params.length}`); }
       await c.query('INSERT INTO lead_activities (lead_id, user_id, type, result, notes) VALUES ($1,$2,$3,$4,$5)',
         [lead.id, req.user.id, 'status_change', status, notes || null]);
     }

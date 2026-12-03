@@ -1,9 +1,9 @@
 const LS = require('./lead-status');
 
 module.exports = {
-  leadStatus: Object.fromEntries(LS.STATUS.map(x => [x.key, x.ar])),
+  leadStatus: Object.fromEntries([...LS.STATUS.map(x => [x.key, x.en]), ...Object.keys(LS.LEGACY).map(k => [k, LS.label(k)])]),
   leadStatusEn: Object.fromEntries(LS.STATUS.map(x => [x.key, x.en])),
-  leadStatusTone: Object.fromEntries(LS.STATUS.map(x => [x.key, x.tone])),
+  leadStatusTone: Object.fromEntries([...LS.STATUS.map(x => [x.key, x.tone]), ...Object.keys(LS.LEGACY).map(k => [k, LS.tone(k)])]),
   leadStatusList: LS.STATUS,
   leadSource: { whatsapp: 'واتساب', facebook: 'فيسبوك', instagram: 'إنستجرام', tiktok: 'تيك توك', website: 'الموقع', manual: 'إدخال يدوي', other: 'أخرى' },
   groupStatus: { draft: 'مسودة', open: 'متاحة للحجز', nearly_full: 'قاربت على الاكتمال', full: 'مكتملة', running: 'جارية', finished: 'منتهية', cancelled: 'ملغاة' },

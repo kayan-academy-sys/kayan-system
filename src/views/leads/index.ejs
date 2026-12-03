@@ -8,7 +8,7 @@
     <form method="get" class="flex" style="gap:8px;align-items:end">
       <div><label>بحث</label><input name="q" value="<%= query.q || '' %>" placeholder="اسم أو هاتف"></div>
       <div><label>الحالة</label><select name="status"><option value="">الكل</option>
-        <% Object.entries(L.leadStatus).forEach(([k,v]) => { %><option value="<%= k %>" <%= query.status===k?'selected':'' %>><%= v %></option><% }) %></select></div>
+        <% L.leadStatusList.forEach(st => { const k = st.key, v = st.en; %><option value="<%= k %>" <%= query.status===k?'selected':'' %>><%= v %></option><% }) %></select></div>
       <div><label>المصدر</label><select name="source"><option value="">الكل</option>
         <% Object.entries(L.leadSource).forEach(([k,v]) => { %><option value="<%= k %>" <%= query.source===k?'selected':'' %>><%= v %></option><% }) %></select></div>
       <% if (salesUsers.length) { %>
@@ -61,7 +61,7 @@
           <input type="hidden" name="_csrf" value="<%= csrf %>">
           <input type="hidden" name="type" value="status_change">
           <select name="status" style="font-size:11px;padding:2px 4px;max-width:8.5rem" title="تغيير سريع للحالة">
-            <% L.leadStatusList.forEach(st => { %><option value="<%= st.key %>" <%= l.status===st.key?'selected':'' %>><%= st.ar %></option><% }) %>
+            <% L.leadStatusList.forEach(st => { %><option value="<%= st.key %>" <%= l.status===st.key?'selected':'' %>><%= st.en %></option><% }) %>
           </select>
           <button class="btn ghost sm" style="padding:2px 6px">✔</button>
         </form>

@@ -23,7 +23,7 @@
       <div><label>&nbsp;</label><button class="btn ghost">إسناد</button></div>
     </form>
     <% } %>
-    <% if (['interested','need_follow_up','new','no_answer'].includes(lead.status) && can('orders.create')) { %>
+    <% if (['in_progress','need_follow_up','new','no_action','no_answer'].includes(lead.status) && can('orders.create')) { %>
     <div class="mt"><a class="btn orange" href="/orders/new?lead_id=<%= lead.id %>">إنشاء حجز لهذا العميل</a></div>
     <% } %>
   </div>
@@ -37,7 +37,7 @@
       </div>
       <div class="form-row">
         <div><label>تغيير الحالة إلى</label><select name="status"><option value="">بدون تغيير</option>
-          <% L.leadStatusList.forEach(st => { %><option value="<%= st.key %>"><%= st.ar %> · <%= st.en %></option><% }) %></select></div>
+          <% L.leadStatusList.forEach(st => { %><option value="<%= st.key %>"><%= st.en %></option><% }) %></select></div>
         <div><label>درجة الاهتمام (1-10، اختياري)</label><input type="number" name="interest_score" min="1" max="10"></div>
         <div><label>سبب الخسارة (عند خسارة العميل)</label><input name="lost_reason"></div>
       </div>

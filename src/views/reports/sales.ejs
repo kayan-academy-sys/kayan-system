@@ -4,7 +4,7 @@
     <div><label>من</label><input type="date" name="from" value="<%= query.from || '' %>"></div>
     <div><label>إلى</label><input type="date" name="to" value="<%= query.to || '' %>"></div>
     <div><label>الحالة</label><select name="status"><option value="">الكل</option>
-      <% Object.entries(L.leadStatus).forEach(([k,v]) => { %><option value="<%= k %>" <%= query.status===k?'selected':'' %>><%= v %></option><% }) %></select></div>
+      <% L.leadStatusList.forEach(st => { const k = st.key, v = st.en; %><option value="<%= k %>" <%= query.status===k?'selected':'' %>><%= v %></option><% }) %></select></div>
     <div><label>المصدر</label><select name="source"><option value="">الكل</option>
       <% Object.entries(L.leadSource).forEach(([k,v]) => { %><option value="<%= k %>" <%= query.source===k?'selected':'' %>><%= v %></option><% }) %></select></div>
     <div><label>الموظف</label><select name="user_id"><option value="">الكل</option>

@@ -23,7 +23,7 @@ test('booking creates order+enrollment, updates lead status, enforces capacity',
   const ok = await smPost('post', '/orders', { lead_id: lead.rows[0].id, kind: 'course', course_id: '1', ['group_1']: String(groupId), payment_type: 'installments', down_payment: '1500', installments_count: '3', installment_amount: '1500', first_due_date: '2026-12-01' });
   assert.equal(ok.status, 302);
   const leadAfter = await q('SELECT status FROM leads WHERE id=$1', [lead.rows[0].id]);
-  assert.equal(leadAfter.rows[0].status, 'booked_installment');
+  assert.equal(leadAfter.rows[0].status, 'close_won');
   const plan = await q(`SELECT sum(i.amount) AS s, p.down_payment, p.total FROM installments i JOIN installment_plans p ON p.id=i.plan_id GROUP BY p.down_payment, p.total`);
   assert.equal(parseFloat(plan.rows[0].down_payment) + parseFloat(plan.rows[0].s), parseFloat(plan.rows[0].total));
   // السعة = 1: المجموعة امتلأت والحجز الثاني يُرفض

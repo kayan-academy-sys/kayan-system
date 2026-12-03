@@ -47,11 +47,11 @@ test('sales staff cannot access monitor or distribution; team leader can monitor
 test('activity with interest score validation', async () => {
   const { withCsrf } = await loginAgent('s1@test');
   const lead = (await q(`SELECT l.id FROM leads l JOIN customers c ON c.id=l.customer_id WHERE c.phone='01012345678' LIMIT 1`)).rows[0];
-  const bad = await withCsrf('post', `/leads/${lead.id}/activity`, { type: 'call', status: 'interested', interest_score: '50' });
+  const bad = await withCsrf('post', `/leads/${lead.id}/activity`, { type: 'call', status: 'in_progress', interest_score: '50' });
   assert.equal(bad.status, 400);
-  const ok = await withCsrf('post', `/leads/${lead.id}/activity`, { type: 'call', status: 'interested', interest_score: '8', notes: 'مكالمة' });
+  const ok = await withCsrf('post', `/leads/${lead.id}/activity`, { type: 'call', status: 'in_progress', interest_score: '8', notes: 'مكالمة' });
   assert.equal(ok.status, 302);
   const updated = await q('SELECT status, interest_score FROM leads WHERE id=$1', [lead.id]);
-  assert.equal(updated.rows[0].status, 'interested');
+  assert.equal(updated.rows[0].status, 'in_progress');
   assert.equal(updated.rows[0].interest_score, 8);
 });

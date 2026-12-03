@@ -58,7 +58,7 @@ router.get('/:id', async (req, res) => {
   const summary = (await q(`SELECT
       (SELECT l.status FROM leads l WHERE l.customer_id=$1 ORDER BY l.created_at DESC, l.id DESC LIMIT 1) AS last_status,
       (SELECT u.name FROM leads l LEFT JOIN users u ON u.id=l.assigned_to WHERE l.customer_id=$1 ORDER BY l.created_at DESC, l.id DESC LIMIT 1) AS owner_name,
-      (SELECT min(l.next_follow_up_at) FROM leads l WHERE l.customer_id=$1 AND l.status IN ('new','no_answer','interested','need_follow_up') AND l.next_follow_up_at IS NOT NULL) AS next_follow_up,
+      (SELECT min(l.next_follow_up_at) FROM leads l WHERE l.customer_id=$1 AND l.status IN ('new','no_action','no_answer','in_progress','need_follow_up') AND l.next_follow_up_at IS NOT NULL) AS next_follow_up,
       (SELECT count(*)::int FROM leads l WHERE l.customer_id=$1) AS leads_count,
       (SELECT COALESCE(sum(p.amount),0) FROM payments p JOIN sales_orders o ON o.id=p.order_id WHERE o.customer_id=$1 AND p.status='active') AS paid_total,
       (SELECT count(*)::int FROM enrollments e WHERE e.customer_id=$1 AND e.status='active') AS active_enrollments,

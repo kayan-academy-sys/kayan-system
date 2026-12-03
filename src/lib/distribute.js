@@ -26,7 +26,7 @@ async function presentSalesStaff(db) {
       (SELECT count(*) FROM lead_assignments la
          WHERE la.to_user_id=u.id
            AND (la.created_at AT TIME ZONE 'Africa/Cairo') >= date_trunc('month', now() AT TIME ZONE 'Africa/Cairo')) AS received,
-      (SELECT count(*) FROM leads l WHERE l.assigned_to=u.id AND l.status IN ('new','no_answer','interested','need_follow_up')) AS load
+      (SELECT count(*) FROM leads l WHERE l.assigned_to=u.id AND l.status IN ('new','no_action','no_answer','in_progress','need_follow_up')) AS load
     FROM users u
     WHERE (u.role IN ('sales_staff','sales_team_leader') OR u.extra_roles && ARRAY['sales_staff','sales_team_leader']::text[]) AND u.active=TRUE
       AND EXISTS (SELECT 1 FROM staff_presence sp WHERE sp.user_id=u.id AND sp.work_date=current_date AND sp.present=TRUE)
