@@ -5,7 +5,25 @@ const { audit } = require('../lib/audit');
 const { can } = require('../lib/permissions');
 const { accountBalances } = require('../lib/balances');
 
+const multer = require('multer');
 const router = express.Router();
+const MAX_RECEIPT = 10 * 1024 * 1024;
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_RECEIPT, files: 1, fields: 20 } });
+// نوع الملف من محتواه الفعلي مش من اسمه: jpg / png / webp / pdf بس
+function sniff(buf) {
+  if (buf.length > 12 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { mime: 'image/jpeg', ext: 'jpg' };
+  if (buf.length > 8 && buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { mime: 'image/png', ext: 'png' };
+  if (buf.length > 12 && buf.slice(0, 4).toString('latin1') === 'RIFF' && buf.slice(8, 12).toString('latin1') === 'WEBP') return { mime: 'image/webp', ext: 'webp' };
+  if (buf.length > 5 && buf.slice(0, 5).toString('latin1') === '%PDF-') return { mime: 'application/pdf', ext: 'pdf' };
+  return null;
+}
+function receiptUpload(req, res, next) {
+  upload.single('receipt')(req, res, err => {
+    if (!err) return next();
+    const msg = err.code === 'LIMIT_FILE_SIZE' ? 'الملف أكبر من ١٠ ميجا. صغّره أو ارفع صورة أخف.' : 'تعذر قراءة الملف المرفوع.';
+    res.status(400).render('error', { title: 'تعذر رفع الفاتورة', message: msg });
+  });
+}
 function validMoney(value) {
   const raw=String(value || '').trim();
   return /^\d{1,10}(?:\.\d{1,2})?$/.test(raw) && Number.isFinite(Number(raw)) && Number(raw)>0;
@@ -150,7 +168,7 @@ router.post('/installments/:id/postpone', requireCap('installments.manage'), asy
 
 // المصروفات
 router.get('/expenses', async (req, res) => {
-  const { rows } = await q(`SELECT e.*, t.name AS type_name, a.name AS account_name, u.name AS recorded_by_name, v.name AS voided_by_name
+  const { rows } = await q(`SELECT e.*, t.name AS type_name, a.name AS account_name, u.name AS recorded_by_name, v.name AS voided_by_name, (SELECT f.filename FROM expense_files f WHERE f.expense_id=e.id) AS file_name
     FROM expenses e JOIN expense_types t ON t.id=e.type_id JOIN financial_accounts a ON a.id=e.account_id
     LEFT JOIN users u ON u.id=e.recorded_by LEFT JOIN users v ON v.id=e.voided_by
     ORDER BY e.expense_date DESC, e.id DESC LIMIT 300`);
@@ -159,8 +177,60 @@ router.get('/expenses', async (req, res) => {
   res.render('accounting/expenses', { title: 'المصروفات', nav: 'expenses', rows, types, accounts, canManage: can(req.user.roles, 'expenses.void'), canTypes: can(req.user.roles, 'expense_types.manage') });
 });
 
-router.post('/expenses', requireCap('expenses.create'), async (req, res) => {
+function fileLabel(file, kind) {
+  const base = String(file.originalname || '').replace(/\.[^.]*$/, '').replace(/[^\p{L}\p{N}_ -]/gu, '').trim().slice(0, 60) || 'فاتورة';
+  return base + '.' + kind.ext;
+}
+
+// صفحة المصروف + الفاتورة
+router.get('/expenses/:id(\\d+)', requireCap('expenses.view', 'expenses.create'), async (req, res) => {
+  const e = (await q(`SELECT e.*, t.name AS type_name, a.name AS account_name, u.name AS recorded_by_name, v.name AS voided_by_name,
+      f.filename AS file_name, f.mime AS file_mime, f.size AS file_size, f.created_at AS file_at
+    FROM expenses e JOIN expense_types t ON t.id=e.type_id JOIN financial_accounts a ON a.id=e.account_id
+    LEFT JOIN users u ON u.id=e.recorded_by LEFT JOIN users v ON v.id=e.voided_by LEFT JOIN expense_files f ON f.expense_id=e.id
+    WHERE e.id=$1`, [req.params.id])).rows[0];
+  if (!e) return res.status(404).render('error', { title: 'غير موجود', message: 'المصروف غير موجود.' });
+  res.render('accounting/expense-detail', { title: 'مصروف #' + e.id, nav: 'expenses', e, canAttach: can(req.user.roles, 'expenses.create') && e.status === 'active' && !e.file_name });
+});
+
+router.get('/expenses/:id(\\d+)/receipt', requireCap('expenses.view', 'expenses.create'), async (req, res) => {
+  const f = (await q('SELECT * FROM expense_files WHERE expense_id=$1', [req.params.id])).rows[0];
+  if (!f) return res.status(404).render('error', { title: 'غير موجود', message: 'لا توجد فاتورة مرفقة بهذا المصروف.' });
+  res.set({
+    'Content-Type': f.mime,
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'private, no-store',
+    'Content-Disposition': (req.query.dl ? 'attachment' : 'inline') + "; filename*=UTF-8''" + encodeURIComponent(f.filename)
+  });
+  res.send(f.data);
+});
+
+// إرفاق فاتورة لمصروف مسجل بدون فاتورة (لمن يملك صلاحية التسجيل، والمصروف نشط، ومفيش فاتورة قبل كده)
+router.post('/expenses/:id(\\d+)/receipt', requireCap('expenses.create'), receiptUpload, async (req, res) => {
+  const file = req.file;
+  if (!file) return res.status(400).render('error', { title: 'اختر ملفًا', message: 'اختر صورة الفاتورة أو ملف PDF أولًا.' });
+  const kind = sniff(file.buffer);
+  if (!kind) return res.status(400).render('error', { title: 'نوع الملف غير مقبول', message: 'ارفع صورة (jpg / png / webp) أو ملف PDF فقط.' });
+  try {
+    await tx(async c => {
+      const e = (await c.query('SELECT id, status FROM expenses WHERE id=$1 FOR UPDATE', [req.params.id])).rows[0];
+      if (!e) throw Object.assign(new Error('المصروف غير موجود.'), { status: 404 });
+      if (e.status !== 'active') throw Object.assign(new Error('المصروف ملغي. لا يمكن إضافة ملفات له.'), { status: 409 });
+      if ((await c.query('SELECT 1 FROM expense_files WHERE expense_id=$1', [e.id])).rowCount) throw Object.assign(new Error('للمصروف فاتورة مرفقة بالفعل.'), { status: 409 });
+      await c.query('INSERT INTO expense_files (expense_id, filename, mime, size, data, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6)', [e.id, fileLabel(file, kind), kind.mime, file.size, file.buffer, req.user.id]);
+      await c.query('UPDATE expenses SET receipt_path=$1 WHERE id=$2', ['db:expense_files/' + e.id, e.id]);
+      await audit(req, 'expense_receipt_attached', 'expense', e.id, { mime: kind.mime, size: file.size }, c);
+    });
+  } catch (e) { return res.status(e.status || 500).render('error', { title: 'تعذر إرفاق الفاتورة', message: e.status ? e.message : 'لم تتغير السجلات.' }); }
+  res.redirect('/accounting/expenses/' + req.params.id);
+});
+
+
+router.post('/expenses', requireCap('expenses.create'), receiptUpload, async (req, res) => {
   const { type_id, amount, expense_date, account_id, notes } = req.body;
+  const file = req.file || null;
+  const kind = file ? sniff(file.buffer) : null;
+  if (file && !kind) return res.status(400).render('error', { title: 'نوع الملف غير مقبول', message: 'ارفع صورة (jpg / png / webp) أو ملف PDF فقط.' });
   const amt = Number(amount);
   if (!validMoney(amount) || !type_id || !amt || amt <= 0 || !expense_date || !account_id) {
     return res.status(400).render('error', { title: 'بيانات غير صالحة', message: 'تأكد من نوع المصروف والقيمة والتاريخ والحساب.' });
@@ -169,7 +239,11 @@ router.post('/expenses', requireCap('expenses.create'), async (req, res) => {
     const account=(await c.query('SELECT id FROM financial_accounts WHERE id=$1 AND active=true FOR SHARE',[account_id])).rows[0];
     if(!account)throw Object.assign(new Error('الحساب المالي غير متاح.'),{status:400});
     const ins=await c.query('INSERT INTO expenses (type_id, amount, expense_date, account_id, recorded_by, notes) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',[type_id,amt,expense_date,account_id,req.user.id,notes||null]);
-    await audit(req,'expense_created','expense',ins.rows[0].id,{type_id,amount:amt},c);
+    if (file) {
+      await c.query('INSERT INTO expense_files (expense_id, filename, mime, size, data, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6)', [ins.rows[0].id, fileLabel(file, kind), kind.mime, file.size, file.buffer, req.user.id]);
+      await c.query('UPDATE expenses SET receipt_path=$1 WHERE id=$2', ['db:expense_files/' + ins.rows[0].id, ins.rows[0].id]);
+    }
+    await audit(req,'expense_created','expense',ins.rows[0].id,{type_id,amount:amt,receipt:file?{mime:kind.mime,size:file.size}:null},c);
   }); }catch(e){return res.status(e.status||500).render('error',{title:'تعذر تسجيل المصروف',message:e.status?e.message:'لم تتغير السجلات. راجع البيانات قبل إعادة المحاولة.'});}
   res.redirect('/accounting/expenses');
 });

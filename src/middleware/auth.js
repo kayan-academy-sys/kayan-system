@@ -56,7 +56,7 @@ function requireCap(...caps) {
 
 function csrfCheck(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
-  const token = req.body._csrf || req.get('x-csrf-token');
+  const token = (req.body && req.body._csrf) || req.query._csrf || req.get('x-csrf-token');
   if (!token || token !== req.session.csrf) {
     return res.status(403).render('error', { title: 'خطأ أمان', message: 'رمز التحقق غير صالح. حدّث الصفحة وحاول مرة أخرى.' });
   }

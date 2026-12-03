@@ -2,7 +2,7 @@
 <div class="grid c2">
   <div class="card">
     <h2>تسجيل مصروف</h2>
-    <form method="post" action="/accounting/expenses">
+    <form method="post" action="/accounting/expenses?_csrf=<%= encodeURIComponent(csrf) %>" enctype="multipart/form-data">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <div class="form-row">
         <div><label>النوع *</label><select name="type_id"><% types.forEach(t => { %><option value="<%= t.id %>"><%= t.name %></option><% }) %></select></div>
@@ -13,6 +13,8 @@
         <div><label>الحساب المدفوع منه *</label><select name="account_id"><% accounts.forEach(a => { %><option value="<%= a.id %>"><%= a.name %></option><% }) %></select></div>
       </div>
       <label>ملاحظات (اختياري)</label><textarea name="notes" rows="2"></textarea>
+      <label>صورة الفاتورة (اختياري: jpg / png / webp / PDF، حتى ١٠ ميجا)</label>
+      <input type="file" name="receipt" accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf">
       <button class="btn mt">حفظ المصروف</button>
     </form>
     <% if (canTypes) { %>
@@ -31,14 +33,15 @@
 <div class="card">
   <h2>سجل المصروفات</h2>
   <table>
-    <tr><th>التاريخ</th><th>النوع</th><th>القيمة</th><th>الحساب</th><th>سجلها</th><th>ملاحظات</th><th>الحالة</th><th></th></tr>
+    <tr><th>التاريخ</th><th>النوع</th><th>القيمة</th><th>الحساب</th><th>سجلها</th><th>ملاحظات</th><th>الفاتورة</th><th>الحالة</th><th></th></tr>
     <% rows.forEach(e => { %>
     <tr style="<%= e.status==='voided' ? 'opacity:.55' : '' %>">
-      <td><%= new Date(e.expense_date).toLocaleDateString('ar-EG') %></td>
+      <td><a href="/accounting/expenses/<%= e.id %>"><%= new Date(e.expense_date).toLocaleDateString('ar-EG') %></a></td>
       <td><span class="badge teal"><%= e.type_name %></span></td>
       <td><b><%= Number(e.amount).toLocaleString('ar-EG') %></b></td>
       <td><%= e.account_name %></td><td class="muted"><%= e.recorded_by_name || '—' %></td>
       <td class="muted"><%= e.notes || '—' %></td>
+      <td><% if (e.file_name) { %><a href="/accounting/expenses/<%= e.id %>/receipt" target="_blank">عرض</a> · <a href="/accounting/expenses/<%= e.id %>/receipt?dl=1">تحميل</a><% } else { %><span class="muted">—</span><% } %></td>
       <td><span class="badge <%= e.status==='active'?'green':'red' %>"><%= e.status==='active'?'نشط':'ملغي' %></span>
         <% if (e.status==='voided') { %><br><span class="muted"><%= e.void_reason %> — <%= e.voided_by_name %></span><% } %></td>
       <td>
@@ -54,7 +57,7 @@
       </td>
     </tr>
     <% }) %>
-    <% if (!rows.length) { %><tr><td colspan="8" class="muted">لا توجد مصروفات.</td></tr><% } %>
+    <% if (!rows.length) { %><tr><td colspan="9" class="muted">لا توجد مصروفات.</td></tr><% } %>
   </table>
 </div>
 <%- include('../partials/bottom') %>
