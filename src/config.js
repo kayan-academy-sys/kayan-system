@@ -1,4 +1,9 @@
 require('dotenv').config?.();
+// نسخة ملفات الواجهة: بتتغير تلقائيًا مع كل تعديل في app.css، فالمتصفحات ما تفضلش ماسكة CSS قديم
+const assetStamp = (() => {
+  try { return Math.floor(require('fs').statSync(require('path').join(__dirname, 'public/css/app.css')).mtimeMs / 1000).toString(36); }
+  catch (e) { return '0'; }
+})();
 module.exports = {
   databaseUrl: process.env.DATABASE_URL || 'postgres://localhost:5433/kayan_dev',
   dbSsl: /sslmode=require|neon\.tech|supabase/.test(process.env.DATABASE_URL || ''),
@@ -18,7 +23,7 @@ module.exports = {
   aiApiUrl: process.env.AI_API_URL || '',
   aiModel: process.env.AI_MODEL || '',
   env: process.env.NODE_ENV || 'development',
-  assetVersion: process.env.ASSET_VERSION || '10'
+  assetVersion: (process.env.ASSET_VERSION || '10') + '-' + assetStamp
 };
 
 // في الإنتاج: ارفض الإقلاع بأسرار مفقودة بدل العمل بقيم افتراضية معروفة
