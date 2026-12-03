@@ -11,6 +11,7 @@
       <tr><th>الحالة</th><td><span class="badge <%= L.leadStatusTone[lead.status] || 'gray' %>"><%= L.leadStatus[lead.status] %></span></td></tr>
       <% if (lead.interest_score) { %><tr><th>درجة الاهتمام</th><td><%= lead.interest_score %>/10</td></tr><% } %>
       <% if (lead.lost_reason) { %><tr><th>سبب الخسارة</th><td><%= lead.lost_reason %></td></tr><% } %>
+      <tr><th>طريقة الدفع (ملحوظة)</th><td><% const pn = order ? order.payment_type : lead.payment_note; %><% if (pn) { %><span class="badge <%= pn==='cash' ? 'teal' : 'amber' %>"><%= pn==='cash' ? 'كاش' : 'تقسيط' %></span><% } else { %><span class="muted">لسه ما اتحددتش (بتتحدد عند الحجز)</span><% } %></td></tr>
       <tr><th>المسند إليه</th><td><%= lead.assigned_name || 'غير مسند' %></td></tr>
       <tr><th>تاريخ الإسناد</th><td class="muted"><%= lead.assigned_at ? new Date(lead.assigned_at).toLocaleString('ar-EG') : '—' %></td></tr>
       <tr><th>المتابعة القادمة</th><td class="muted"><%= lead.next_follow_up_at ? new Date(lead.next_follow_up_at).toLocaleString('ar-EG') : '—' %></td></tr>
@@ -23,8 +24,43 @@
       <div><label>&nbsp;</label><button class="btn ghost">إسناد</button></div>
     </form>
     <% } %>
-    <% if (['in_progress','need_follow_up','new','no_action','no_answer'].includes(lead.status) && can('orders.create')) { %>
+    <% if (!order && !['closed_lost','not_interested','wrong_number'].includes(lead.status) && can('orders.create')) { %>
     <div class="mt"><a class="btn orange" href="/orders/new?lead_id=<%= lead.id %>">إنشاء حجز لهذا العميل</a></div>
+    <% } %>
+  </div>
+  <div class="card" id="payplan">
+    <h2>خطة السداد</h2>
+    <% const fm = n => Number(n).toLocaleString('ar-EG'); %>
+    <% if (!order) { %>
+      <p class="muted">لسه مفيش حجز للعميل ده. الخطة بتتملي لما الريسيبشن يعمل الحجز: الإجمالي، المدفوع، عدد الأقساط، قيمة القسط، المواعيد والمتبقي.</p>
+      <table>
+        <tr><th>الإجمالي</th><td>—</td></tr><tr><th>المدفوع</th><td>—</td></tr><tr><th>عدد الأقساط</th><td>—</td></tr>
+        <tr><th>قيمة القسط</th><td>—</td></tr><tr><th>المتبقي</th><td>—</td></tr>
+      </table>
+    <% } else { %>
+      <% const total = Number(order.total_price), paid = Number(order.paid); %>
+      <table>
+        <tr><th>الإجمالي</th><td><%= fm(total) %> ج.م</td></tr>
+        <tr><th>طريقة الدفع</th><td><%= order.payment_type==='cash' ? 'كاش (دفع كامل)' : 'تقسيط' %></td></tr>
+        <% if (plan) { %>
+        <tr><th>المقدم</th><td><%= fm(plan.down_payment) %> ج.م</td></tr>
+        <tr><th>عدد الأقساط</th><td><%= plan.count %></td></tr>
+        <tr><th>قيمة القسط</th><td><%= installments.length ? fm(installments[0].amount) + ' ج.م' : '—' %></td></tr>
+        <% } %>
+        <tr><th>المدفوع حتى الآن</th><td><%= fm(paid) %> ج.م</td></tr>
+        <tr><th>المتبقي</th><td><strong><%= fm(total - paid) %> ج.م</strong></td></tr>
+      </table>
+      <% if (installments.length) { %>
+      <table class="mt">
+        <tr><th>#</th><th>الاستحقاق</th><th>القيمة</th><th>الحالة</th></tr>
+        <% installments.forEach(i => { %>
+        <tr><td><%= i.seq %></td><td><%= new Date(i.due_date).toLocaleDateString('ar-EG') %></td><td><%= fm(i.amount) %></td>
+          <td><span class="badge <%= i.status==='paid' ? 'green' : 'yellow' %>"><%= i.status==='paid' ? 'مدفوع' : 'مستحق' %></span></td></tr>
+        <% }) %>
+      </table>
+      <% } %>
+      <% if (canOrder) { %><div class="mt"><a class="btn ghost" href="/orders/<%= order.id %>">فتح الحجز #<%= order.id %> (تسجيل دفعة / تعديل)</a></div>
+      <% } else { %><p class="muted mt">عرض فقط.</p><% } %>
     <% } %>
   </div>
   <div class="card">

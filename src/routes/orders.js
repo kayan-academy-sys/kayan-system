@@ -132,9 +132,9 @@ router.post('/', requireCap('orders.create'), async (req, res) => {
 
       // تحديث حالة الفرصة إلى حجز
       if (leadRow) {
-        await c.query(`UPDATE leads SET status=$1, updated_at=now() WHERE id=$2`, [payment_type === 'installments' ? 'booked_installment' : 'booked_cash', leadRow.id]);
+        await c.query(`UPDATE leads SET status='close_won', payment_note=$1, updated_at=now() WHERE id=$2`, [payment_type === 'installments' ? 'installments' : 'cash', leadRow.id]);
         await c.query('INSERT INTO lead_activities (lead_id, user_id, type, result, notes) VALUES ($1,$2,$3,$4,$5)',
-          [leadRow.id, req.user.id, 'status_change', payment_type === 'installments' ? 'booked_installment' : 'booked_cash', 'تم إنشاء الحجز #' + orderId]);
+          [leadRow.id, req.user.id, 'status_change', 'close_won', 'تم إنشاء الحجز #' + orderId + (payment_type === 'installments' ? ' (تقسيط)' : ' (نقدي)')]);
       }
 
       // تحديث حالة المجموعات حسب السعة

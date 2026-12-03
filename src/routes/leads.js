@@ -147,7 +147,7 @@ router.get('/monitor', requireCap('leads.monitor'), async (req, res) => {
       count(l.id) FILTER (WHERE l.status NOT IN ('closed_lost',${WON_SQL})) AS active_leads,
       count(l.id) FILTER (WHERE l.status='new') AS new_leads,
       count(l.id) FILTER (WHERE l.next_follow_up_at IS NOT NULL AND l.next_follow_up_at < now() AND l.status IN (${ACTIVE_SQL})) AS overdue,
-      count(l.id) FILTER (WHERE l.status IN ('booked_cash','booked_installment')) AS booked
+      count(l.id) FILTER (WHERE l.status IN (${WON_SQL})) AS booked
     FROM users u LEFT JOIN leads l ON l.assigned_to=u.id
     WHERE (u.role IN ('sales_staff','sales_team_leader') OR u.extra_roles && ARRAY['sales_staff','sales_team_leader']::text[]) AND u.active=TRUE
     GROUP BY u.id, u.name, u.role ORDER BY u.name`)).rows;
@@ -173,7 +173,15 @@ router.get('/:id', requireCap('leads.view.all', 'leads.view.own'), async (req, r
     LEFT JOIN users f ON f.id=la.from_user_id LEFT JOIN users t ON t.id=la.to_user_id LEFT JOIN users b ON b.id=la.assigned_by
     WHERE la.lead_id=$1 ORDER BY la.id DESC`, [lead.id])).rows;
   const salesUsers = can(req.user.roles, 'leads.assign') ? (await q(`SELECT id, name FROM users WHERE (role IN ('sales_staff','sales_team_leader') OR extra_roles && ARRAY['sales_staff','sales_team_leader']::text[]) AND active=TRUE ORDER BY name`)).rows : [];
-  res.render('leads/detail', { title: 'فرصة: ' + lead.customer_name, nav: 'leads', lead, activities, assignments, salesUsers, notice: req.query.notice || null });
+  const order = (await q(`SELECT o.*, (SELECT COALESCE(sum(pay.amount),0) FROM payments pay WHERE pay.order_id=o.id AND pay.status='active') AS paid
+    FROM sales_orders o WHERE o.lead_id=$1 AND o.status<>'cancelled' ORDER BY o.id DESC LIMIT 1`, [lead.id])).rows[0] || null;
+  let plan = null, installments = [];
+  if (order) {
+    plan = (await q('SELECT * FROM installment_plans WHERE order_id=$1', [order.id])).rows[0] || null;
+    if (plan) installments = (await q(`SELECT i.*, (SELECT COALESCE(sum(pay.amount),0) FROM payments pay WHERE pay.installment_id=i.id AND pay.status='active') AS paid FROM installments i WHERE i.plan_id=$1 ORDER BY i.seq`, [plan.id])).rows;
+  }
+  const canOrder = can(req.user.roles, 'orders.view.all') || can(req.user.roles, 'installments.view') || (order && order.sales_user_id === req.user.id);
+  res.render('leads/detail', { title: 'فرصة: ' + lead.customer_name, nav: 'leads', lead, order, plan, installments, canOrder, activities, assignments, salesUsers, notice: req.query.notice || null });
 });
 
 router.post('/:id/activity', requireCap('leads.edit'), async (req, res) => {

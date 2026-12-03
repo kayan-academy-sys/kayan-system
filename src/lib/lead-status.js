@@ -6,8 +6,6 @@ const STATUS = [
   { key: 'waiting_client', ar: 'Waiting client', en: 'Waiting client', tone: 'green' },
   { key: 'close_won', ar: 'close won', en: 'close won', tone: 'darkgreen' },
   { key: 'close_won_recommendation', ar: 'close won recommendation', en: 'close won recommendation', tone: 'darkgreen' },
-  { key: 'booked_cash', ar: 'booked cash', en: 'booked cash', tone: 'darkteal' },
-  { key: 'booked_installment', ar: 'booked installment', en: 'booked installment', tone: 'amber' },
   { key: 'delayed', ar: 'delayed', en: 'delayed', tone: 'brown' },
   { key: 'closed_lost', ar: 'closed lost', en: 'closed lost', tone: 'pink' },
   { key: 'not_interested', ar: 'not interested', en: 'not interested', tone: 'darkred' },
@@ -16,10 +14,12 @@ const STATUS = [
   { key: 'in_progress', ar: 'in progress', en: 'in progress', tone: 'lightblue' }
 ];
 
-// حالتين قديمتين اتشالوا من القائمة (ترحيل 023). بتظهر في السجل القديم باسم الحالة اللي اتنقلت لها.
+// حالات قديمة اتشالت من القائمة (ترحيل 023). بتظهر في السجل القديم باسم الحالة اللي اتنقلت لها.
 const LEGACY = {
   recall: 'need_follow_up',
-  interested: 'in_progress'
+  interested: 'in_progress',
+  booked_cash: 'close_won',
+  booked_installment: 'close_won'
 };
 
 const BY_KEY = Object.fromEntries(STATUS.map(s => [s.key, s]));
@@ -27,7 +27,7 @@ const resolve = key => BY_KEY[key] || BY_KEY[LEGACY[key]] || null;
 
 // الحالات المفتوحة اللي لسه بتحتاج شغل (تُستخدم في «فريش ليدز» والمتابعات)
 const ACTIVE = ['new', 'no_action', 'no_answer', 'need_follow_up', 'delayed', 'waiting_client', 'in_progress'];
-const WON = ['close_won', 'close_won_recommendation', 'booked_cash', 'booked_installment'];
+const WON = ['close_won', 'close_won_recommendation'];
 const LOST = ['closed_lost', 'not_interested', 'wrong_number'];
 
 const ACTIVE_SQL = ACTIVE.map(s => `'${s}'`).join(',');
