@@ -18,20 +18,9 @@ const SALES_ROLES = ['sales_manager', 'sales_team_leader', 'sales_staff'];
 
 const CAPS = {
   admin: ['*'],
-  general_supervisor: [
-    'dashboard.view', 'leads.view.all', 'leads.create', 'leads.edit', 'leads.assign', 'leads.monitor',
-    'customers.view', 'customers.edit',
-    'courses.manage', 'trainers.manage', 'groups.manage', 'sessions.manage', 'packages.manage',
-    'orders.view.all', 'orders.create',
-    'payments.view', 'installments.view', 'expenses.view', 'accounts.view',
-    'reception.view', 'attendance.record', 'attendance.view',
-    'reports.sales', 'reports.finance', 'reports.export', 'commissions.view.all',
-    'audit.view', 'users.request', 'notifications.view', 'ai.use',
-    // اتدمج فيه مدير الحسابات
-    'payments.create', 'payments.void', 'installments.manage', 'expenses.create', 'expenses.void', 'expense_types.manage',
-    'accounts.manage', 'transfers.create', 'transfers.view', 'transfers.void', 'closings.manage', 'orders.cancel',
-    'commissions.manage', 'commissions.execute'
-  , 'customers.note'],
+  // المشرف العام: كل حاجة في النظام زي مدير النظام (قرار المستخدم ٥ ديسمبر ٢٠٢٦: «خلى المشرف العام و مسئول النظام يقدروا يعملوا كل حاجة فى السيسيتم»).
+  // الاستثناء الوحيد المقصود: تعديل/تعطيل حساب مدير النظام الأصلي وإسناد دور admin — محمي في routes/admin.js.
+  general_supervisor: ['*'],
   sales_manager: [
     'dashboard.view', 'leads.view.all', 'leads.create', 'leads.edit', 'leads.assign', 'leads.monitor',
     'presence.manage', 'customers.view', 'customers.edit',
