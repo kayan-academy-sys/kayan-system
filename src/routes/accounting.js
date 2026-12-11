@@ -167,7 +167,7 @@ router.post('/installments/:id/postpone', requireCap('installments.manage'), asy
 });
 
 // المصروفات
-router.get('/expenses', async (req, res) => {
+router.get('/expenses', requireCap('expenses.view'), async (req, res) => {
   const { rows } = await q(`SELECT e.*, t.name AS type_name, a.name AS account_name, u.name AS recorded_by_name, v.name AS voided_by_name, (SELECT f.filename FROM expense_files f WHERE f.expense_id=e.id) AS file_name
     FROM expenses e JOIN expense_types t ON t.id=e.type_id JOIN financial_accounts a ON a.id=e.account_id
     LEFT JOIN users u ON u.id=e.recorded_by LEFT JOIN users v ON v.id=e.voided_by
