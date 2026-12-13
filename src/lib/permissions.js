@@ -71,7 +71,11 @@ const CAPS = {
   , 'customers.note']
 };
 
+// استثناءات صريحة: المشرف العام عنده '*' لكن النسخ الاحتياطي (الخادم والنسخة المحلية) لمدير النظام فقط.
+// قرار المستخدم ١٣ ديسمبر ٢٠٢٦ (رسالة صوتية): «شيل النسخة الاحتياطية من المشرف العام وخليها لمدير النظام بس».
+const DENY = { general_supervisor: ['backups'] };
+function isDenied(role, cap) { return (DENY[role] || []).some(d => cap === d || cap.startsWith(d + '.')); }
 function rolesOf(user) { return [...new Set([user?.role,...(Array.isArray(user?.extra_roles)?user.extra_roles:[])].filter(r=>Object.hasOwn(ROLES,r)))]; }
-function can(roleOrRoles, cap) { return (Array.isArray(roleOrRoles)?roleOrRoles:[roleOrRoles]).some(role=>{const list=CAPS[role]||[];return list.includes('*')||list.includes(cap)||list.includes(cap.split('.')[0]+'.*');}); }
+function can(roleOrRoles, cap) { return (Array.isArray(roleOrRoles)?roleOrRoles:[roleOrRoles]).some(role=>{if(isDenied(role,cap))return false;const list=CAPS[role]||[];return list.includes('*')||list.includes(cap)||list.includes(cap.split('.')[0]+'.*');}); }
 function canAny(user,caps){return caps.some(c=>can(rolesOf(user),c));}
 module.exports={LEGACY_ROLES,ROLES,SALES_ROLES,CAPS,can,canAny,rolesOf};
