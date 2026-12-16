@@ -71,12 +71,13 @@ app.use('/packages', require('./routes/packages'));
 app.use('/orders', require('./routes/orders'));
 app.use('/accounting/trainers', require('./routes/trainer-accounts'));
 app.use('/accounting/invoices',require('./routes/invoices'));
-app.use('/accounting', require('./routes/accounting'));
 const commissionsRoutes = require('./routes/commissions');
+// صفحات المبيعات والعمولات والبروفيت لازم تسبق راوتر /accounting المحمي بصلاحيات الحسابات
 app.use('/accounting/commissions', commissionsRoutes.accounting);
+app.use('/accounting/profit', commissionsRoutes.profit);
 app.use('/commissions', commissionsRoutes.my);
 app.use('/leaderboard', commissionsRoutes.leaderboard);
-app.use('/accounting/profit', commissionsRoutes.profit);
+app.use('/accounting', require('./routes/accounting'));
 app.use('/reception', require('./routes/reception'));
 app.use('/reports', require('./routes/reports'));
 app.use('/automation', require('./routes/automation'));
