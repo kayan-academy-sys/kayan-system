@@ -76,6 +76,7 @@ const commissionsRoutes = require('./routes/commissions');
 app.use('/accounting/commissions', commissionsRoutes.accounting);
 app.use('/commissions', commissionsRoutes.my);
 app.use('/leaderboard', commissionsRoutes.leaderboard);
+app.use('/accounting/profit', commissionsRoutes.profit);
 app.use('/reception', require('./routes/reception'));
 app.use('/reports', require('./routes/reports'));
 app.use('/automation', require('./routes/automation'));

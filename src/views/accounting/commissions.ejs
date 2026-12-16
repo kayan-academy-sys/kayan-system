@@ -1,7 +1,10 @@
 <%- include('../partials/top', {title, nav:'commissions'}) %>
 <% const STATUS = { pending: 'معلّقة', approved: 'معتمدة', paid: 'مدفوعة', cancelled: 'ملغاة' }; %>
 <div class="card">
-  <h2>قاعدة احتساب العمولة</h2>
+  <div class="flex between" style="align-items:center">
+    <h2 style="border:none;margin:0;padding:0">قاعدة احتساب العمولة</h2>
+    <a class="btn ghost sm" href="/accounting/profit">بروفيت ١٪ (بند منفصل)</a>
+  </div>
   <% if (rule.method) { %>
     <p class="muted">تارجت شهري <b><%= Number(rule.target).toLocaleString('ar-EG') %> ج.م</b> — الاستحقاق عند فواتير ≥ <%= rule.threshold_pct %>٪ من التارجت — <%= rule.rate_in %>٪ على التحصيل و<%= rule.rate_over %>٪ على ما فوق التارجت (يُحدَّد من فواتير الشهر). طريقة التوزيع: <b><%= methodLabels[rule.method] %></b></p>
   <% } else { %>

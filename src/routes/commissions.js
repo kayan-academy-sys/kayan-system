@@ -5,6 +5,7 @@ const { audit } = require('../lib/audit');
 const { setSetting } = require('../lib/settings');
 const { can, ROLES } = require('../lib/permissions');
 const { RULE_KEY, DEFAULTS, METHOD_LABELS, getRule, computeMonth } = require('../lib/commissions');
+const { RULE_KEY: PROFIT_KEY, DEFAULTS: PROFIT_DEFAULTS, getRule: getProfitRule, profitForUser } = require('../lib/profit');
 
 function monthKeyOf(s) {
   return /^(\d{4})-(\d{2})$/.test(s || '') ? s : null;
@@ -156,4 +157,39 @@ leaderboard.get('/', async (req, res) => {
   res.render('commissions/leaderboard', { title: 'ترتيب المبيعات', nav: 'leaderboard', rows, totals, month: mkey });
 });
 
-module.exports = { accounting, my, leaderboard };
+// ---------- البروفيت السنوي ١٪ (بند منفصل تمامًا عن الكوميشن) ----------
+const profit = express.Router();
+profit.use(requireAuth, requireCap('commissions.view.all', 'commissions.manage'));
+
+profit.get('/', async (req, res) => {
+  const rule = await getProfitRule();
+  const year = parseInt(req.query.year, 10) > 2000 ? parseInt(req.query.year, 10) : rule.start_year;
+  const salesUsers = (await q(`SELECT id, name, role, monthly_target FROM users
+    WHERE (role IN ('sales_manager','sales_team_leader','sales_staff') OR extra_roles && ARRAY['sales_manager','sales_team_leader','sales_staff']::text[]) AND active=TRUE ORDER BY name`)).rows;
+  const rows = [];
+  for (const u of salesUsers) {
+    const p = await profitForUser(u.id, year, rule);
+    rows.push({ id: u.id, name: u.name, ...p });
+  }
+  const totals = rows.reduce((a, r) => { a.base += r.base; a.profit += r.profit; return a; }, { base: 0, profit: 0 });
+  res.render('accounting/profit', {
+    title: 'بروفيت ١٪', nav: 'commissions', rows, totals, rule, defaults: PROFIT_DEFAULTS, year,
+    canManage: can(req.user.roles, 'commissions.manage'), saved: req.query.saved === '1'
+  });
+});
+
+profit.post('/rule', requireCap('commissions.manage'), async (req, res) => {
+  const rule = {
+    rate_pct: parseFloat(req.body.rate_pct),
+    threshold_pct: parseFloat(req.body.threshold_pct),
+    start_year: parseInt(req.body.start_year, 10)
+  };
+  if (!(rule.rate_pct >= 0) || !(rule.threshold_pct > 0) || !(rule.start_year > 2000)) {
+    return res.status(400).render('error', { title: 'بيانات غير صالحة', message: 'راجع النسبة والعتبة وسنة البداية.' });
+  }
+  await setSetting(PROFIT_KEY, rule, req.user.id);
+  await audit(req, 'profit_rule.set', 'settings', null, rule);
+  res.redirect('/accounting/profit?saved=1');
+});
+
+module.exports = { accounting, my, leaderboard, profit };
