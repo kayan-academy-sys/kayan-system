@@ -1,6 +1,7 @@
 const { q } = require('../db');
 const { getSetting } = require('./settings');
 const { computeProfit } = require('./profit-core');
+const { getRule: getCommissionRule } = require('./commissions');
 
 const RULE_KEY = 'profit_rule_v1';
 const DEFAULTS = { rate_pct: 1, threshold_pct: 80, start_year: 2027 };
@@ -34,7 +35,9 @@ async function monthsOfYear(userId, year, rule) {
       AND p.paid_at < (($2::date + interval '1 year')::date)::timestamp AT TIME ZONE 'Africa/Cairo'
     GROUP BY 1`, [userId, from])).rows;
   const tgt = (await q('SELECT monthly_target FROM users WHERE id=$1', [userId])).rows[0];
-  const target = tgt && parseFloat(tgt.monthly_target) > 0 ? parseFloat(tgt.monthly_target) : rule.target;
+  // نفس تارجت الموظف المستخدم في العمولة: تارجته الشخصية، وإلا تارجت قاعدة العمولة
+  const commissionRule = await getCommissionRule();
+  const target = tgt && parseFloat(tgt.monthly_target) > 0 ? parseFloat(tgt.monthly_target) : commissionRule.target;
   const keys = new Set([...inv.map(r => r.mkey), ...col.map(r => r.mkey)]);
   return [...keys].sort().map(mkey => ({
     mkey,
