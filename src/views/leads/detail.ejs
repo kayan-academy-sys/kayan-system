@@ -64,6 +64,25 @@
     <% } %>
   </div>
   <div class="card">
+    <h2>ملاحظات على العميل</h2>
+    <% if (!custNotes || !custNotes.length) { %>
+      <p class="muted">مفيش ملاحظات من الريسبشن أو الحسابات على العميل ده.</p>
+    <% } else { %>
+      <table class="cards-sm">
+        <tr><th>التاريخ</th><th>النوع</th><th>الملاحظة</th><th>كتبها</th></tr>
+        <% custNotes.forEach(n => { %>
+        <tr>
+          <td class="muted"><%= new Date(n.occurred_at).toLocaleString('ar-EG') %></td>
+          <td><span class="badge <%= n.kind==='issue'?'red':(n.kind==='note_positive'?'green':'teal') %>"><%= n.title %></span></td>
+          <td><%= n.body %></td>
+          <td class="muted"><%= n.actor || '—' %></td>
+        </tr>
+        <% }) %>
+      </table>
+    <% } %>
+    <p class="muted mt">أي ملاحظة يكتبها حد غيرك بتوصلك كإشعار وبتفضل متسجلة على ملف العميل.</p>
+  </div>
+  <div class="card">
     <h2>تسجيل نشاط جديد</h2>
     <form method="post" action="/leads/<%= lead.id %>/activity">
       <input type="hidden" name="_csrf" value="<%= csrf %>">

@@ -5,6 +5,7 @@ const { audit } = require('../lib/audit');
 const { can } = require('../lib/permissions');
 const { normalizeEgPhone, phoneVariants } = require('../lib/phone-extract');
 const { timeline, timelineCounts, addEvent } = require('../lib/customer-events');
+const { notify } = require('../lib/notify');
 
 const router = express.Router();
 router.use(requireAuth, requireCap('customers.view'));
@@ -84,7 +85,17 @@ router.post('/:id/note', requireCap('customers.note'), async (req, res) => {
     customerId: customer.id, kind, title: NOTE_TITLES[kind], body: text,
     actorId: req.user.id, actorName: req.user.name
   });
-  await audit(req, 'customer_note', 'customer', customer.id, { kind, text: text.slice(0, 200) });
+  // الملاحظة تفضل على ملف العميل، وبتوصل للسيلز المسؤول فورًا كإشعار
+  const assignees = (await q(`
+    SELECT DISTINCT u.id FROM (
+      SELECT l.assigned_to AS uid FROM leads l WHERE l.customer_id=$1 AND l.assigned_to IS NOT NULL
+      UNION SELECT o.sales_user_id FROM sales_orders o WHERE o.customer_id=$1 AND o.sales_user_id IS NOT NULL
+    ) s JOIN users u ON u.id=s.uid WHERE u.active=TRUE AND u.id<>$2`, [customer.id, req.user.id])).rows;
+  for (const a of assignees) {
+    await notify(a.id, 'customer_note', 'ملاحظة جديدة على العميل ' + customer.name,
+      req.user.name + ': ' + text.slice(0, 140), '/customers/' + customer.id + '?tab=timeline');
+  }
+  await audit(req, 'customer_note', 'customer', customer.id, { kind, text: text.slice(0, 200), notified: assignees.length });
   res.redirect('/customers/' + customer.id + '?tab=timeline');
 });
 

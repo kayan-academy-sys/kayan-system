@@ -184,7 +184,12 @@ router.get('/:id', requireCap('leads.view.all', 'leads.view.own'), async (req, r
     if (plan) installments = (await q(`SELECT i.*, (SELECT COALESCE(sum(pay.amount),0) FROM payments pay WHERE pay.installment_id=i.id AND pay.status='active') AS paid FROM installments i WHERE i.plan_id=$1 ORDER BY i.seq`, [plan.id])).rows;
   }
   const canOrder = can(req.user.roles, 'orders.view.all') || can(req.user.roles, 'installments.view') || (order && order.sales_user_id === req.user.id);
-  res.render('leads/detail', { title: 'فرصة: ' + lead.customer_name, nav: 'leads', lead, order, plan, installments, canOrder, activities, assignments, salesUsers, notice: req.query.notice || null });
+  // ملاحظات حد تاني (ريسبشن/حسابات/مدير) على العميل — تظهر للسيلز فورًا على صفحة الليد
+  const custNotes = (await q(`SELECT ce.id, ce.kind, ce.title, ce.body, ce.occurred_at, COALESCE(ce.actor_name,u.name) AS actor, ce.actor_id
+    FROM customer_events ce LEFT JOIN users u ON u.id=ce.actor_id
+    WHERE ce.customer_id=$1 AND ce.kind IN ('note_positive','note_negative','issue','contact')
+    ORDER BY ce.occurred_at DESC LIMIT 5`, [lead.customer_id])).rows;
+  res.render('leads/detail', { title: 'فرصة: ' + lead.customer_name, nav: 'leads', lead, order, plan, installments, canOrder, activities, assignments, salesUsers, custNotes, notice: req.query.notice || null });
 });
 
 router.post('/:id/activity', requireCap('leads.edit'), async (req, res) => {
