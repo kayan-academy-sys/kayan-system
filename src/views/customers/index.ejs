@@ -2,6 +2,15 @@
 <div class="card">
   <form method="get" class="form-row" style="margin-bottom:12px">
     <div><label>بحث بالاسم أو رقم الهاتف</label><input name="q" value="<%= q %>" placeholder="مثال: 0101..."></div>
+    <% if (canAll) { %>
+    <div><label>العملاء بتوع</label>
+      <select name="owner">
+        <option value="all" <%= owner==='all'?'selected':'' %>>كل الفريق</option>
+        <option value="mine" <%= owner==='mine'?'selected':'' %>>عملائي أنا</option>
+        <% reps.forEach(r => { %><option value="<%= r.id %>" <%= String(owner)===String(r.id)?'selected':'' %>><%= r.name %></option><% }) %>
+      </select>
+    </div>
+    <% } %>
     <div><label>&nbsp;</label><button class="btn ghost">بحث</button></div>
   </form>
   <table>

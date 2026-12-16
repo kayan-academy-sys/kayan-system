@@ -15,19 +15,34 @@ const REP_SQL = `(SELECT u.name FROM leads l JOIN users u ON u.id=l.assigned_to 
   (SELECT count(*) FROM leads l WHERE l.customer_id=c.id) AS leads_count_all`;
 router.get('/', async (req, res) => {
   const search = (req.query.q || '').trim();
-  const norm = search ? normalizeEgPhone(search) : null;
+  // فلتر المسؤول: التيم ليدر (والمدير) يشوف كل الفريق أو عملاءه هو أو عميل واحد بعينه؛ موظف المبيعات يشوف عملاءه بس
+  const canAll = can(req.user.roles, 'leads.view.all');
+  let owner = String(req.query.owner || (canAll ? 'all' : 'mine'));
+  if (!canAll) owner = 'mine';
   const params = [];
-  let where = '';
+  const conds = [];
   if (search) {
     params.push('%' + search + '%');
-    where = 'WHERE c.name ILIKE $1 OR c.phone ILIKE $1';
-    if (norm) { params.push(phoneVariants(norm)); where += ' OR c.phone = ANY($2::text[])'; }
+    const n = params.length;
+    let c = `(c.name ILIKE $${n} OR c.phone ILIKE $${n}`;
+    const norm = normalizeEgPhone(search);
+    if (norm) { params.push(phoneVariants(norm)); c += ` OR c.phone = ANY($${params.length}::text[])`; }
+    conds.push(c + ')');
   }
+  const ownerId = owner === 'mine' ? req.user.id : (/^\d+$/.test(owner) ? parseInt(owner, 10) : null);
+  if (ownerId) {
+    params.push(ownerId);
+    const n = params.length;
+    conds.push(`(EXISTS (SELECT 1 FROM leads l WHERE l.customer_id=c.id AND l.assigned_to=$${n})
+      OR EXISTS (SELECT 1 FROM sales_orders o WHERE o.customer_id=c.id AND o.sales_user_id=$${n}))`);
+  }
+  const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
   const rows = (await q(`SELECT c.*, (SELECT count(*) FROM leads l WHERE l.customer_id=c.id) AS leads_count,
       (SELECT count(*) FROM sales_orders o WHERE o.customer_id=c.id AND o.status='approved') AS orders_count,
       ${REP_SQL}
       FROM customers c ${where} ORDER BY c.id DESC LIMIT 100`, params)).rows;
-  res.render('customers/index', { title: 'العملاء', nav: 'leads', rows, q: search });
+  const reps = canAll ? (await q(`SELECT id, name FROM users WHERE active=TRUE AND (role IN ('sales_manager','sales_team_leader','sales_staff') OR extra_roles && ARRAY['sales_manager','sales_team_leader','sales_staff']::text[]) ORDER BY name`)).rows : [];
+  res.render('customers/index', { title: 'العملاء', nav: 'leads', rows, q: search, owner, reps, canAll });
 });
 
 router.get('/:id', async (req, res) => {
