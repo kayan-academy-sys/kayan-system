@@ -41,7 +41,7 @@
       <% const total = Number(order.total_price), paid = Number(order.paid); %>
       <table>
         <tr><th>الإجمالي</th><td><%= fm(total) %> ج.م</td></tr>
-        <tr><th>طريقة الدفع</th><td><%= order.payment_type==='cash' ? 'كاش (دفع كامل)' : 'تقسيط' %></td></tr>
+        <tr><th>طريقة الدفع</th><td><%= order.payment_type==='cash' ? 'كاش (دفع كامل)' : (order.payment_type==='deposit' ? 'ديبوزيت — الباقي أول يوم حضور' : 'تقسيط') %></td></tr>
         <% if (plan) { %>
         <tr><th>المقدم</th><td><%= fm(plan.down_payment) %> ج.م</td></tr>
         <tr><th>عدد الأقساط</th><td><%= plan.count %></td></tr>

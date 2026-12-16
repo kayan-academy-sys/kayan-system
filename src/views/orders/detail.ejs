@@ -8,7 +8,12 @@
       <tr><th>السعر المعتمد</th><td><%= Number(order.total_price).toLocaleString('ar-EG') %> ج.م</td></tr>
       <tr><th>المدفوع</th><td class="badge green"><%= paid.toLocaleString('ar-EG') %> ج.م</td></tr>
       <tr><th>المتبقي</th><td><% if (remaining > 0) { %><span class="badge red"><%= remaining.toLocaleString('ar-EG') %> ج.م</span><% } else { %><span class="badge green">مسدد بالكامل</span><% } %></td></tr>
-      <tr><th>طريقة الدفع</th><td><%= order.payment_type==='installments'?'تقسيط':'نقدي' %></td></tr>
+      <tr><th>طريقة الدفع</th><td><%= order.payment_type==='installments'?'تقسيط':(order.payment_type==='deposit'?'ديبوزيت (عرض كاش)':'نقدي') %></td></tr>
+      <% if (order.payment_type==='deposit') { %>
+      <tr><th>المقدم المدفوع</th><td class="badge teal"><%= Number(order.deposit_amount||0).toLocaleString('ar-EG') %> ج.م</td></tr>
+      <tr><th>الباقي مستحق أول يوم حضور</th><td><span class="badge <%= remaining > 0 ? 'orange' : 'green' %>"><%= Number(remaining).toLocaleString('ar-EG') %> ج.م</span>
+        <% if (order.balance_due_date) { %><span class="muted"> — <%= new Date(order.balance_due_date).toLocaleDateString('ar-EG') %></span><% } %></td></tr>
+      <% } %>
       <tr><th>الحالة</th><td><span class="badge <%= order.status==='approved'?'green':'red' %>"><%= L.orderStatus[order.status] %></span></td></tr>
       <tr><th>موظف المبيعات</th><td><%= order.sales_name || '—' %></td></tr>
       <tr><th>التاريخ</th><td class="muted"><%= new Date(order.created_at).toLocaleString('ar-EG') %></td></tr>

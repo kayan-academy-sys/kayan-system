@@ -31,9 +31,19 @@
     <div id="groupsBox"></div>
     <div class="form-row">
       <div><label>طريقة الدفع</label>
-        <select name="payment_type" id="payType" onchange="document.getElementById('instBox').style.display=this.value==='installments'?'block':'none'">
-          <option value="cash">نقدي (كامل)</option><option value="installments">تقسيط</option>
+        <select name="payment_type" id="payType" onchange="document.getElementById('instBox').style.display=this.value==='installments'?'block':'none';document.getElementById('depBox').style.display=this.value==='deposit'?'block':'none'">
+          <option value="cash">نقدي (كامل)</option><option value="installments">تقسيط</option><option value="deposit">ديبوزيت (مقدم والباقي أول يوم حضور)</option>
         </select></div>
+    </div>
+    <div id="depBox" style="display:none" class="card">
+      <h2>الديبوزيت</h2>
+      <div class="form-row">
+        <div><label>المقدم المدفوع الآن (ج.م) *</label><input type="number" step="0.01" min="0.01" name="deposit_amount"></div>
+        <div><label>تاريخ أول يوم حضور *</label><input type="date" name="balance_due_date"></div>
+        <div><label>طريقة دفع المقدم</label><select name="deposit_method"><% Object.entries(L.paymentMethod).forEach(([k,v]) => { %><option value="<%= k %>"><%= v %></option><% }) %></select></div>
+        <div><label>الحساب المستلم</label><select name="deposit_account_id"><% accounts.forEach(a => { %><option value="<%= a.id %>"><%= a.name %></option><% }) %></select></div>
+      </div>
+      <p class="muted">العميل داخل على عرض الكاش. المقدم بيتسجل تحصيل في الخزينة، والباقي يبقى مستحق على الحجز بتاريخ أول يوم حضور.</p>
     </div>
     <div id="instBox" style="display:none" class="card" >
       <h2>خطة التقسيط</h2>

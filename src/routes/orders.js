@@ -109,14 +109,35 @@ router.post('/', requireCap('orders.create'), async (req, res) => {
           [leadRow.id, kind === 'package' ? 'package' : 'course', orderCourseId, orderPackageId]);
         if (dupBooking.rowCount) throw Object.assign(new Error('يوجد حجز نشط لنفس الفرصة ونفس المنتج (#' + dupBooking.rows[0].id + ').'), { status: 409 });
       }
-      const order = await c.query(`INSERT INTO sales_orders (customer_id, lead_id, kind, course_id, package_id, total_price, offer_type, payment_type, sales_user_id, status, list_price, discount_note)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'approved',$10,$11) RETURNING id`,
+      // ديبوزيت: مقدم مدفوع الآن + باقي مستحق على الحجز بتاريخ أول يوم حضور (من غير خطة تقسيط)
+      let depAmount = 0, depDueDate = null, depMethod = null, depAccount = null;
+      if (payment_type === 'deposit') {
+        depAmount = parseFloat(req.body.deposit_amount);
+        depDueDate = String(req.body.balance_due_date || '').trim();
+        depMethod = String(req.body.deposit_method || '').trim();
+        depAccount = parseInt(req.body.deposit_account_id, 10);
+        if (!Number.isFinite(depAmount) || depAmount <= 0) throw Object.assign(new Error('اكتب المقدم المدفوع الآن.'), { status: 400 });
+        if (depAmount >= total) throw Object.assign(new Error('المقدم لازم يكون أقل من إجمالي السعر، وإلا يبقى دفع كامل.'), { status: 400 });
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(depDueDate) || Number.isNaN(Date.parse(depDueDate + 'T00:00:00Z'))) throw Object.assign(new Error('تاريخ أول يوم حضور مطلوب.'), { status: 400 });
+        if (!['cash','bank_transfer','instapay','wallet'].includes(depMethod)) throw Object.assign(new Error('طريقة دفع المقدم غير صالحة.'), { status: 400 });
+        const acc = (await c.query('SELECT id FROM financial_accounts WHERE id=$1 AND active=true FOR SHARE', [depAccount])).rows[0];
+        if (!acc) throw Object.assign(new Error('الحساب المستلم غير متاح.'), { status: 400 });
+      }
+      const payType = payment_type === 'installments' ? 'installments' : (payment_type === 'deposit' ? 'deposit' : 'cash');
+      const order = await c.query(`INSERT INTO sales_orders (customer_id, lead_id, kind, course_id, package_id, total_price, offer_type, payment_type, sales_user_id, status, list_price, discount_note, deposit_amount, balance_due_date)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'approved',$10,$11,$12,$13) RETURNING id`,
         [customerId, lead_id || null, kind === 'package' ? 'package' : 'course', orderCourseId, orderPackageId, total,
-         kind === 'package' ? 'package_discount' : 'none', payment_type === 'installments' ? 'installments' : 'cash', req.user.id, listPrice || null, discountNote]);
+         kind === 'package' ? 'package_discount' : 'none', payType, req.user.id, listPrice || null, discountNote, depAmount, depDueDate]);
       const orderId = order.rows[0].id;
 
       for (const cid of enrollCourses) {
         await c.query('INSERT INTO enrollments (order_id, customer_id, course_id, group_id) VALUES ($1,$2,$3,$4)', [orderId, customerId, cid, groupIds[cid] || null]);
+      }
+
+      // تحصيل المقدم كدفعة حقيقية في الخزينة
+      if (payType === 'deposit') {
+        await c.query(`INSERT INTO payments (order_id, amount, method, account_id, received_by, notes) VALUES ($1,$2,$3,$4,$5,$6)`,
+          [orderId, depAmount, depMethod, depAccount, req.user.id, 'مقدم ديبوزيت — الباقي مستحق أول يوم حضور ' + depDueDate]);
       }
 
       // خطة التقسيط
@@ -150,9 +171,9 @@ router.post('/', requireCap('orders.create'), async (req, res) => {
 
       // تحديث حالة الفرصة إلى حجز
       if (leadRow) {
-        await c.query(`UPDATE leads SET status='close_won', payment_note=$1, updated_at=now() WHERE id=$2`, [payment_type === 'installments' ? 'installments' : 'cash', leadRow.id]);
+        await c.query(`UPDATE leads SET status='close_won', payment_note=$1, updated_at=now() WHERE id=$2`, [payType, leadRow.id]);
         await c.query('INSERT INTO lead_activities (lead_id, user_id, type, result, notes) VALUES ($1,$2,$3,$4,$5)',
-          [leadRow.id, req.user.id, 'status_change', 'close_won', 'تم إنشاء الحجز #' + orderId + (payment_type === 'installments' ? ' (تقسيط)' : ' (نقدي)')]);
+          [leadRow.id, req.user.id, 'status_change', 'close_won', 'تم إنشاء الحجز #' + orderId + (payType === 'installments' ? ' (تقسيط)' : payType === 'deposit' ? ' (ديبوزيت)' : ' (نقدي)')]);
       }
 
       // تحديث حالة المجموعات حسب السعة
@@ -164,7 +185,7 @@ router.post('/', requireCap('orders.create'), async (req, res) => {
       await audit(req,'order_created','sales_order',orderId,{kind,total,payment_type},c);
       return { orderId, customerId, total };
     });
-    try { await notifyRole('follow_up', 'order_created', 'حجز جديد #' + result.orderId, `حجز بقيمة ${result.total} ج.م (${payment_type === 'installments' ? 'تقسيط' : 'نقدي'}).`, '/orders/' + result.orderId); await notifyRole('accounting_manager', 'order_created', 'حجز جديد #' + result.orderId, `حجز بقيمة ${result.total} ج.م (${payment_type === 'installments' ? 'تقسيط' : 'نقدي'}).`, '/orders/' + result.orderId); } catch(e) { console.error('Order saved; internal notification failed',e.code||'notification_error'); }
+    try { await notifyRole('follow_up', 'order_created', 'حجز جديد #' + result.orderId, `حجز بقيمة ${result.total} ج.م (${payment_type === 'installments' ? 'تقسيط' : payment_type === 'deposit' ? 'ديبوزيت' : 'نقدي'}).`, '/orders/' + result.orderId); await notifyRole('accounting_manager', 'order_created', 'حجز جديد #' + result.orderId, `حجز بقيمة ${result.total} ج.م (${payment_type === 'installments' ? 'تقسيط' : payment_type === 'deposit' ? 'ديبوزيت' : 'نقدي'}).`, '/orders/' + result.orderId); } catch(e) { console.error('Order saved; internal notification failed',e.code||'notification_error'); }
     res.redirect('/orders/' + result.orderId);
   } catch (e) {
     const status = e.status || 500;
