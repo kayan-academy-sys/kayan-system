@@ -8,6 +8,14 @@ const { notifyRole } = require('../lib/notify');
 const router = express.Router();
 router.use(requireAuth, requireCap('orders.create', 'orders.view.all', 'orders.view.own'));
 
+// يضيف شهور مع تثبيت آخر يوم في الشهر (31 يناير + شهر = آخر يوم فبراير، مش 3 مارس)
+function addMonthsClamped(iso, n) {
+  const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
+  const tgtM = m - 1 + n;
+  const days = new Date(Date.UTC(y, tgtM + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, tgtM, Math.min(d, days))).toISOString().slice(0, 10);
+}
+
 function scopeOrders(req) {
   if (can(req.user.roles, 'orders.view.all')) return { cond: '', params: [] };
   return { cond: 'AND o.sales_user_id=$1', params: [req.user.id] };
@@ -122,11 +130,21 @@ router.post('/', requireCap('orders.create'), async (req, res) => {
         if (Math.abs(down + each * count - total) > 0.01) {
           throw Object.assign(new Error(`مجموع المقدم (${down}) والأقساط (${each}×${count}) يجب أن يساوي إجمالي السعر (${total}).`), { status: 400 });
         }
+        if (count > 120) throw Object.assign(new Error('عدد الأقساط كبير (الحد 120).'), { status: 400 });
+        // تواريخ الأقساط: كل قسط بتاريخه لوحده زي ما اتكتب في الفورم؛ لو مش مبعوتة نكمل شهري من تاريخ أول قسط
+        const sentDates = [].concat(req.body.due_date || []).map(v => String(v || '').trim());
+        if (sentDates.length) {
+          if (sentDates.length !== count) throw Object.assign(new Error('عدد تواريخ الأقساط لا يطابق عدد الأقساط.'), { status: 400 });
+          sentDates.forEach((d, i) => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d + 'T00:00:00Z'))) {
+              throw Object.assign(new Error('تاريخ القسط رقم ' + (i + 1) + ' غير صالح.'), { status: 400 });
+            }
+          });
+        }
         const plan = await c.query('INSERT INTO installment_plans (order_id, total, down_payment, count, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id', [orderId, total, down, count, req.user.id]);
-        const d0 = new Date(firstDue);
         for (let i = 1; i <= count; i++) {
-          const d = new Date(d0); d.setMonth(d.getMonth() + (i - 1));
-          await c.query('INSERT INTO installments (plan_id, seq, amount, due_date, original_due_date) VALUES ($1,$2,$3,$4,$4)', [plan.rows[0].id, i, each, d.toISOString().slice(0, 10)]);
+          const due = sentDates.length ? sentDates[i - 1] : addMonthsClamped(firstDue, i - 1);
+          await c.query('INSERT INTO installments (plan_id, seq, amount, due_date, original_due_date) VALUES ($1,$2,$3,$4,$4)', [plan.rows[0].id, i, each, due]);
         }
       }
 

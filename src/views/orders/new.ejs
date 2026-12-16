@@ -39,10 +39,12 @@
       <h2>خطة التقسيط</h2>
       <div class="form-row">
         <div><label>المقدم (ج.م)</label><input type="number" step="0.01" min="0" name="down_payment" value="0"></div>
-        <div><label>عدد الأقساط</label><input type="number" min="1" name="installments_count"></div>
+        <div><label>عدد الأقساط</label><input type="number" min="1" max="120" name="installments_count" id="instCount"></div>
         <div><label>قيمة القسط (ج.م)</label><input type="number" step="0.01" min="0" name="installment_amount"></div>
-        <div><label>تاريخ أول قسط</label><input type="date" name="first_due_date"></div>
+        <div><label>تاريخ أول قسط</label><input type="date" name="first_due_date" id="firstDue"></div>
       </div>
+      <div id="dueDates" class="mt"></div>
+      <p class="muted">لكل قسط تاريخ استحقاق خاص بيه: الافتراضي شهر ورا شهر من تاريخ أول قسط، وتقدر تعدّل أي تاريخ لوحده (مثلًا كل أسبوع).</p>
       <p class="muted">يجب أن يساوي المقدم + (قيمة القسط × العدد) إجمالي السعر تمامًا.</p>
     </div>
     <button class="btn orange mt">اعتماد الحجز</button>
@@ -68,5 +70,26 @@ function updateGroups() {
   }).join('');
 }
 updateGroups();
+
+// تواريخ الأقساط: صف لكل قسط بتاريخه المستقل (الافتراضي شهري من تاريخ أول قسط)
+const instCount = document.getElementById('instCount');
+const firstDue = document.getElementById('firstDue');
+const dueBox = document.getElementById('dueDates');
+function addMonthsClamped(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const tgtM = m - 1 + n;
+  const days = new Date(Date.UTC(y, tgtM + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, tgtM, Math.min(d, days))).toISOString().slice(0, 10);
+}
+function buildDueDates() {
+  const n = parseInt(instCount.value, 10) || 0;
+  const first = firstDue.value;
+  const prev = [...dueBox.querySelectorAll('input[name=due_date]')].map(i => i.value);
+  if (!n || !first || n > 120) { dueBox.innerHTML = ''; return; }
+  dueBox.innerHTML = '<label>تواريخ الأقساط</label><div class="form-row">' + Array.from({ length: n }, (_, i) =>
+    `<div><label>قسط ${i + 1}</label><input type="date" name="due_date" required value="${prev[i] || addMonthsClamped(first, i)}"></div>`).join('') + '</div>';
+}
+instCount.addEventListener('input', buildDueDates);
+firstDue.addEventListener('change', buildDueDates);
 </script>
 <%- include('../partials/bottom') %>
