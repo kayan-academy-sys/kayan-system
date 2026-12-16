@@ -2,6 +2,7 @@ const express = require('express');
 const { q, tx } = require('../db');
 const { requireAuth, requireCap } = require('../middleware/auth');
 const { audit } = require('../lib/audit');
+const { WON_SQL: WON, LOST_SQL: LOST } = require('../lib/lead-status');
 const { can } = require('../lib/permissions');
 const { notifyRole } = require('../lib/notify');
 
@@ -171,11 +172,17 @@ router.post('/', requireCap('orders.create'), async (req, res) => {
         }
       }
 
-      // تحديث حالة الفرصة إلى حجز
-      if (leadRow) {
-        await c.query(`UPDATE leads SET status='close_won', payment_note=$1, updated_at=now() WHERE id=$2`, [payType, leadRow.id]);
+      // تحديث حالة الفرصة إلى حجز — حتى لو الحجز اتعمل من غير lead_id، بنربطه بفرصة العميل المفتوحة
+      let wonLead = leadRow ? leadRow.id : null;
+      if (!wonLead) {
+        const open = (await c.query(`SELECT id FROM leads WHERE customer_id=$1 AND status NOT IN (${WON},${LOST}) ORDER BY id DESC LIMIT 1`, [customerId])).rows[0];
+        if (open) wonLead = open.id;
+      }
+      if (wonLead) {
+        await c.query('UPDATE leads SET status=$1, payment_note=$2, updated_at=now() WHERE id=$3', ['close_won', payType, wonLead]);
         await c.query('INSERT INTO lead_activities (lead_id, user_id, type, result, notes) VALUES ($1,$2,$3,$4,$5)',
-          [leadRow.id, req.user.id, 'status_change', 'close_won', 'تم إنشاء الحجز #' + orderId + (payType === 'installments' ? ' (تقسيط)' : payType === 'deposit' ? ' (ديبوزيت)' : ' (نقدي)')]);
+          [wonLead, req.user.id, 'status_change', 'close_won', 'تم إنشاء الحجز #' + orderId + (payType === 'installments' ? ' (تقسيط)' : payType === 'deposit' ? ' (ديبوزيت)' : ' (نقدي)')]);
+        if (!lead_id) await c.query('UPDATE sales_orders SET lead_id=$1 WHERE id=$2', [wonLead, orderId]);
       }
 
       // تحديث حالة المجموعات حسب السعة

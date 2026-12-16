@@ -21,8 +21,15 @@ router.get('/', requireAuth, async (req, res) => {
       count(*) FILTER (WHERE l.status NOT IN (${WON_SQL},${LOST_SQL})) AS active_leads,
       count(*) FILTER (WHERE ${FRESH_SQL}) AS fresh_leads,
       count(*) FILTER (WHERE l.next_follow_up_at IS NOT NULL AND l.next_follow_up_at < now() AND l.status IN (${ACTIVE_SQL})) AS overdue_followups,
-      count(*) FILTER (WHERE l.status IN (${WON_SQL}) AND l.updated_at::date=current_date) AS bookings_today
+      count(*) FILTER (WHERE l.status IN (${WON_SQL}) AND l.updated_at::date=current_date) AS won_today
       FROM leads l WHERE TRUE ${scope}`, params);
+    // حجوزات اليوم من جدول الحجوزات نفسه (مش من الليدز) — عشان أي حجز محفوظ يتحسب في يومه
+    const ownOrders = !can(role, 'orders.view.all');
+    data.bookings = await one(`SELECT
+      count(*) FILTER (WHERE o.created_at::date=current_date AND o.status='approved') AS today,
+      count(*) FILTER (WHERE o.created_at::date=current_date AND o.status='approved' AND o.payment_type='deposit') AS today_deposit,
+      COALESCE(sum(o.total_price) FILTER (WHERE o.created_at::date=current_date AND o.status='approved'),0) AS today_total
+      FROM sales_orders o WHERE TRUE ${ownOrders ? 'AND o.sales_user_id=$1' : ''}`, ownOrders ? [req.user.id] : []);
   }
   if (can(role, 'payments.view') || can(role, 'payments.create')) {
     data.finance = await one(`SELECT
