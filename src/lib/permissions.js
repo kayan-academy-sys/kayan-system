@@ -29,7 +29,8 @@ const CAPS = {
     'reports.sales', 'reports.export', 'notifications.view', 'ai.use', 'commissions.view.own'
   , 'customers.note'],
   sales_team_leader: [
-    'dashboard.view', 'leads.view.own', 'leads.create', 'leads.edit', 'leads.assign', 'leads.monitor',
+    // تيم ليدر المبيعات بيشوف كل ليدز فريق المبيعات ويتابعها (طلب المستخدم ١٦ ديسمبر ٢٠٢٦: «خلي التيم ليدر يشوف باقى ليد السيلز ويشوف ايه الأخبار»)
+    'dashboard.view', 'leads.view.all', 'leads.create', 'leads.edit', 'leads.assign', 'leads.monitor',
     'customers.view', 'groups.view', 'packages.view', 'courses.view',
     'orders.create', 'orders.view.own', 'notifications.view', 'ai.use', 'commissions.view.own'
   , 'customers.note'],
