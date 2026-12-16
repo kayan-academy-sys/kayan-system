@@ -12,7 +12,7 @@ const ROLES = {
   follow_up: 'متابعة'
 };
 // أدوار قديمة اتدمجت في «متابعة» (الاستقبال + الحسابات + الكورسات والمجموعات) أو في المشرف العام. تفضل شغالة للمستخدمين الحاليين لكن مش بتظهر في اختيار الدور.
-const LEGACY_ROLES = ['accounting_manager', 'accounting_staff', 'reception', 'course_manager'];
+const LEGACY_ROLES = ['accounting_manager', 'accounting_staff', 'course_manager'];
 
 const SALES_ROLES = ['sales_manager', 'sales_team_leader', 'sales_staff'];
 
@@ -54,7 +54,9 @@ const CAPS = {
     'orders.view.all', 'reports.finance', 'notifications.view', 'ai.use', 'commissions.view.all', 'commissions.manage'
   ],
   reception: [
+    // الريسبشن بيشوف الليدز والعملاء وبيضيف ملاحظة على العميل (طلب المستخدم ١٦ ديسمبر ٢٠٢٦) — من غير أي صلاحية على الفلوس أو الإسناد أو التقارير المالية
     'dashboard.view', 'reception.view', 'attendance.record', 'attendance.view',
+    'leads.view.all',
     'customers.view', 'students.search', 'installments.view.limited', 'groups.view', 'courses.view',
     'notifications.view', 'ai.use'
   , 'customers.note'],
