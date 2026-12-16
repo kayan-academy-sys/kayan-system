@@ -1,5 +1,6 @@
 <%- include('../partials/top', {title, nav:'leads'}) %>
 <% if (query.notice) { %><div class="alert ok"><%= query.notice %></div><% } %>
+<div class="flex between" style="margin-bottom:10px"><div></div><a class="btn ghost sm" href="/leads/focus">قائمة التركيز النهاردة</a></div>
 <% const hasFilters = ['q','status','source','assigned','followup','fresh'].some(k => query[k]); %>
 <div class="card">
   <details class="filters" data-active="<%= hasFilters?'1':'0' %>" open>

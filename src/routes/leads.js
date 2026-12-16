@@ -141,6 +141,22 @@ router.post('/distribution/run', requireCap('leads.assign'), async (req, res) =>
   res.redirect('/leads/distribution?msg=' + encodeURIComponent(result.message || `تم توزيع ${result.moved} عميلًا على ${result.staffCount || 0} موظفين.`));
 });
 
+// قائمة التركيز: مين محتاج تركيز النهاردة وليه وإيه الحل — الحساب محلي بالكود
+router.get('/focus', requireCap('leads.view.all', 'leads.view.own'), async (req, res) => {
+  const { rankLeads } = require('../lib/focus-core');
+  const { cond, params } = scopeLeads(req);
+  const { rows } = await q(`
+    SELECT l.id, l.status, l.next_follow_up_at, l.interest_score, l.created_at,
+      (SELECT max(a.created_at) FROM lead_activities a WHERE a.lead_id=l.id) AS last_activity_at,
+      (SELECT count(*) FROM lead_activities a WHERE a.lead_id=l.id) AS attempts,
+      EXISTS(SELECT 1 FROM sales_orders o WHERE o.lead_id=l.id AND o.status='approved') AS has_booking,
+      c.name AS customer_name, c.phone AS customer_phone, u.name AS owner_name
+    FROM leads l JOIN customers c ON c.id=l.customer_id LEFT JOIN users u ON u.id=l.assigned_to
+    WHERE TRUE ${cond} ORDER BY l.next_follow_up_at NULLS LAST LIMIT 300`, params);
+  const focus = rankLeads(rows, { limit: 12 });
+  res.render('leads/focus', { title: 'قائمة التركيز', nav: 'leads', focus, total: rows.length });
+});
+
 router.get('/monitor', requireCap('leads.monitor'), async (req, res) => {
   const staffStats = (await q(`
     SELECT u.id, u.name, u.role,
@@ -150,7 +166,9 @@ router.get('/monitor', requireCap('leads.monitor'), async (req, res) => {
       count(l.id) FILTER (WHERE l.status IN (${WON_SQL})) AS booked,
       (SELECT count(*) FROM lead_activities a WHERE a.user_id=u.id
         AND a.created_at >= (current_date::timestamp AT TIME ZONE 'Africa/Cairo')) AS actions_today,
-      (SELECT max(a.created_at) FROM lead_activities a WHERE a.user_id=u.id) AS last_action_at
+      (SELECT max(a.created_at) FROM lead_activities a WHERE a.user_id=u.id) AS last_action_at,
+      u.last_seen_at,
+      (u.last_seen_at IS NOT NULL AND u.last_seen_at > now() - interval '5 minutes') AS online_now
     FROM users u LEFT JOIN leads l ON l.assigned_to=u.id
     WHERE (u.role IN ('sales_staff','sales_team_leader') OR u.extra_roles && ARRAY['sales_staff','sales_team_leader']::text[]) AND u.active=TRUE
     GROUP BY u.id, u.name, u.role ORDER BY u.name`)).rows;

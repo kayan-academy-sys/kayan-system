@@ -1,0 +1,26 @@
+<%- include('../partials/top', {title, nav:'leads'}) %>
+<div class="card">
+  <h2>قائمة التركيز النهاردة</h2>
+  <p class="muted">مرتبة بالأولوية من <%= total %> ليد مفتوح. لكل واحد السبب مكتوب والحل المقترح، والترتيب بيتحسب محليًا من ميعاد المتابعة وآخر تواصل وعدد المحاولات ودرجة الاهتمام — من غير ما تخرج أي بيانات عميل بره النظام.</p>
+</div>
+<div class="card">
+  <% if (!focus.length) { %>
+    <p class="muted">مفيش ليدز محتاجة تركيز دلوقتي.</p>
+  <% } else { %>
+  <table>
+    <tr><th>#</th><th>العميل</th><th>المسند إليه</th><th>الحالة</th><th>ليه</th><th>الحل المقترح</th><th></th></tr>
+    <% focus.forEach((f, i) => { %>
+    <tr>
+      <td><b><%= i + 1 %></b></td>
+      <td><%= f.customer_name %><br><span class="muted" dir="ltr"><%= f.customer_phone %></span></td>
+      <td class="muted"><%= f.owner_name || 'غير مسند' %></td>
+      <td><span class="badge teal"><%= f.status %></span></td>
+      <td><% f.reasons.forEach(r => { %><div class="muted">• <%= r %></div><% }) %></td>
+      <td><%= f.action %></td>
+      <td><a class="btn sm" href="/leads/<%= f.id %>">افتح</a></td>
+    </tr>
+    <% }) %>
+  </table>
+  <% } %>
+</div>
+<%- include('../partials/bottom') %>

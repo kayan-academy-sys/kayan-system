@@ -21,6 +21,8 @@ async function loadUser(req, res, next) {
       if (req.session.t !== hourBucket) req.session.t = hourBucket;
       req.user = u;
       req.user.roles=rolesOf(req.user);
+      // آخر ظهور: تحديث مرة كل دقيقة على الأكثر (مش كل طلب) عشان «مين أونلاين» يبقى حقيقي من غير حمل
+      q(`UPDATE users SET last_seen_at=now() WHERE id=$1 AND (last_seen_at IS NULL OR last_seen_at < now() - interval '60 seconds')`, [u.id]).catch(() => {});
       res.locals.user = u;
       res.locals.can = (cap) => can(req.user.roles, cap);
     } else {
