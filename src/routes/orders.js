@@ -82,7 +82,9 @@ router.post('/', requireCap('orders.create'), async (req, res) => {
 
       // السعر يتكتب يدويًا (عروض) والسعر في القايمة مجرد تلميح محفوظ للمقارنة
       const listPrice = total;
-      const manual = parseFloat(req.body.price);
+      // تقريب لأقرب قرش: أي كسر عشري غريب (مثال 81.9999) بيتسجل 82.00
+      const money2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+      const manual = money2(req.body.price);
       if (!Number.isFinite(manual) || manual <= 0) throw Object.assign(new Error('اكتب سعر الحجز (إلزامي).'), { status: 400 });
       total = manual;
       const discountNote = String(req.body.discount_note || '').trim().slice(0, 500) || null;
@@ -142,10 +144,10 @@ router.post('/', requireCap('orders.create'), async (req, res) => {
 
       // خطة التقسيط
       if (payment_type === 'installments') {
-        const down = parseFloat(req.body.down_payment) || 0;
+        const down = Math.round((parseFloat(req.body.down_payment) || 0) * 100) / 100;
         const count = parseInt(req.body.installments_count, 10) || 0;
         const firstDue = req.body.first_due_date;
-        const each = parseFloat(req.body.installment_amount) || 0;
+        const each = Math.round((parseFloat(req.body.installment_amount) || 0) * 100) / 100;
         if (count < 1 || each <= 0 || !firstDue) throw Object.assign(new Error('بيانات التقسيط غير مكتملة.'), { status: 400 });
         if (down < 0 || down > total) throw Object.assign(new Error('المقدم يجب أن يكون بين صفر وإجمالي السعر.'), { status: 400 });
         if (Math.abs(down + each * count - total) > 0.01) {
@@ -252,7 +254,8 @@ router.post('/:id/postpone', requireCap('orders.create'), async (req, res) => {
   const months = parseInt(req.body.months, 10) > 0 ? parseInt(req.body.months, 10) : 6;
   const reason = String(req.body.reason || '').trim();
   if (!reason) return res.status(400).render('error', { title: 'سبب مطلوب', message: 'سبب التأجيل إلزامي، وبيتسجل في سجل المراجعة.' });
-  if (months < 1 || months > 24) return res.status(400).render('error', { title: 'مدة غير صالحة', message: 'مدة التأجيل من شهر لـ٢٤ شهر.' });
+  // العميل بيختار المدة بنفسه، والحد الأقصى ٦ شهور (طلب المستخدم ١٦ ديسمبر ٢٠٢٦)
+  if (months < 1 || months > 6) return res.status(400).render('error', { title: 'مدة غير صالحة', message: 'مدة التأجيل من شهر واحد لـ٦ شهور كحد أقصى.' });
   try {
     await tx(async (c) => {
       const order = (await c.query('SELECT * FROM sales_orders WHERE id=$1 FOR UPDATE', [orderId])).rows[0];

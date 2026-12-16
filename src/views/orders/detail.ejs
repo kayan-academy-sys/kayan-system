@@ -26,10 +26,10 @@
       <form method="post" action="/orders/<%= order.id %>/postpone" class="mt">
         <input type="hidden" name="_csrf" value="<%= csrf %>">
         <div class="form-row">
-          <div><label>عدد الشهور</label><input type="number" name="months" value="6" min="1" max="24" required></div>
+          <div><label>مدة التأجيل (شهور — حتى ٦)</label><input type="number" name="months" value="6" min="1" max="6" required></div>
           <div><label>سبب التأجيل *</label><input name="reason" required placeholder="مثال: العميل طلب تأجيل ٦ شهور"></div>
         </div>
-        <p class="muted">التأجيل بيأخّر الباقي المستحق والأقساط اللي لسه ما اتدفعتش. المدفوعات اللي اتحصلت مش بتتغير.</p>
+        <p class="muted">اختار المدة اللي العميل طلبها (شهر لـ٦ شهور). التأجيل بيأخّر الباقي المستحق والأقساط اللي لسه ما اتدفعتش، والمدفوعات اللي اتحصلت مش بتتغير.</p>
         <button class="btn mt">تأكيد التأجيل</button>
       </form>
     </details>

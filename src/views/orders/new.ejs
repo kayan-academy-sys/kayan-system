@@ -101,5 +101,15 @@ function buildDueDates() {
 }
 instCount.addEventListener('input', buildDueDates);
 firstDue.addEventListener('change', buildDueDates);
+
+// تقريب المبالغ لأقرب قرش عند الخروج من الخانة (يمنع أرقام زي 81.9999)
+['price','deposit_amount','down_payment','installment_amount'].forEach(n => {
+  const el = document.querySelector(`input[name=${n}]`);
+  if (!el) return;
+  el.addEventListener('blur', () => {
+    const v = parseFloat(el.value);
+    if (Number.isFinite(v)) el.value = (Math.round(v * 100) / 100).toFixed(2).replace(/\.00$/, '');
+  });
+});
 </script>
 <%- include('../partials/bottom') %>
