@@ -14,11 +14,26 @@
       <tr><th>الباقي مستحق أول يوم حضور</th><td><span class="badge <%= remaining > 0 ? 'orange' : 'green' %>"><%= Number(remaining).toLocaleString('ar-EG') %> ج.م</span>
         <% if (order.balance_due_date) { %><span class="muted"> — <%= new Date(order.balance_due_date).toLocaleDateString('ar-EG') %></span><% } %></td></tr>
       <% } %>
-      <tr><th>الحالة</th><td><span class="badge <%= order.status==='approved'?'green':'red' %>"><%= L.orderStatus[order.status] %></span></td></tr>
+      <tr><th>الحالة</th><td><span class="badge <%= order.status==='approved'?'green':'red' %>"><%= L.orderStatus[order.status] %></span>
+        <% if (order.postponed_until) { %><span class="badge orange">مؤجل حتى <%= new Date(order.postponed_until).toLocaleDateString('ar-EG') %></span><% } %></td></tr>
+      <% if (order.postponed_until) { %><tr><th>التأجيل</th><td class="muted"><%= order.postpone_months %> شهور — <%= order.postpone_reason %> — في <%= new Date(order.postponed_at).toLocaleString('ar-EG') %></td></tr><% } %>
       <tr><th>موظف المبيعات</th><td><%= order.sales_name || '—' %></td></tr>
       <tr><th>التاريخ</th><td class="muted"><%= new Date(order.created_at).toLocaleString('ar-EG') %></td></tr>
       <% if (order.status==='cancelled') { %><tr><th>الإلغاء</th><td class="muted"><%= order.cancel_reason %> — بواسطة <%= order.cancelled_by_name %> في <%= new Date(order.cancelled_at).toLocaleString('ar-EG') %></td></tr><% } %>
     </table>
+    <% if (order.status==='approved' && can('orders.create')) { %>
+    <details class="mt"<%= (typeof postponed!=='undefined' && postponed) ? ' open' : '' %>><summary class="btn ghost sm">تأجيل الحجز</summary>
+      <form method="post" action="/orders/<%= order.id %>/postpone" class="mt">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div class="form-row">
+          <div><label>عدد الشهور</label><input type="number" name="months" value="6" min="1" max="24" required></div>
+          <div><label>سبب التأجيل *</label><input name="reason" required placeholder="مثال: العميل طلب تأجيل ٦ شهور"></div>
+        </div>
+        <p class="muted">التأجيل بيأخّر الباقي المستحق والأقساط اللي لسه ما اتدفعتش. المدفوعات اللي اتحصلت مش بتتغير.</p>
+        <button class="btn mt">تأكيد التأجيل</button>
+      </form>
+    </details>
+    <% } %>
     <% if (canCancel && order.status==='approved') { %>
     <details class="mt"><summary class="btn danger sm">إلغاء الحجز</summary>
       <form method="post" action="/orders/<%= order.id %>/cancel" class="mt" onsubmit="return confirm('تأكيد إلغاء الحجز؟ لا يمكن التراجع.')">

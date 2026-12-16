@@ -223,7 +223,7 @@ router.get('/:id', async (req, res) => {
   }
   const paid = payments.filter(p => p.status === 'active').reduce((s, p) => s + parseFloat(p.amount), 0);
   const accounts = (await q(`SELECT * FROM financial_accounts WHERE active=TRUE ORDER BY id`)).rows;
-  res.render('orders/detail', { title: 'حجز #' + order.id, nav: 'orders', order, enrollments, payments, plan, installments, paid, remaining: parseFloat(order.total_price) - paid, accounts, canPay: can(req.user.roles, 'payments.create'), canCancel: can(req.user.roles, 'orders.cancel') });
+  res.render('orders/detail', { title: 'حجز #' + order.id, nav: 'orders', order, enrollments, payments, plan, installments, paid, remaining: parseFloat(order.total_price) - paid, accounts, canPay: can(req.user.roles, 'payments.create'), canCancel: can(req.user.roles, 'orders.cancel'), postponed: req.query.postponed === '1' });
 });
 
 // إلغاء الحجز (صلاحية خاصة + سبب + سجل مراجعة)
@@ -244,6 +244,44 @@ router.post('/:id/cancel', requireCap('orders.cancel'), async (req, res) => {
     await audit(req,'order_cancelled','sales_order',order.id,{reason,before:{status:order.status},after:{status:'cancelled'}},c);
   }); } catch(e) { return res.status(e.status || 500).render('error', { title: 'تعذر إلغاء الحجز', message: e.status ? e.message : 'لم تتغير السجلات.' }); }
   res.redirect('/orders/' + orderId);
+});
+
+// تأجيل الحجز (٦ شهور افتراضيًا): بيأخّر الاستحقاقات فقط — المدفوعات والتحصيل مبيتلمسوش
+router.post('/:id/postpone', requireCap('orders.create'), async (req, res) => {
+  const orderId = req.params.id;
+  const months = parseInt(req.body.months, 10) > 0 ? parseInt(req.body.months, 10) : 6;
+  const reason = String(req.body.reason || '').trim();
+  if (!reason) return res.status(400).render('error', { title: 'سبب مطلوب', message: 'سبب التأجيل إلزامي، وبيتسجل في سجل المراجعة.' });
+  if (months < 1 || months > 24) return res.status(400).render('error', { title: 'مدة غير صالحة', message: 'مدة التأجيل من شهر لـ٢٤ شهر.' });
+  try {
+    await tx(async (c) => {
+      const order = (await c.query('SELECT * FROM sales_orders WHERE id=$1 FOR UPDATE', [orderId])).rows[0];
+      if (!order) throw Object.assign(new Error('الحجز غير موجود.'), { status: 404 });
+      if (order.status !== 'approved') throw Object.assign(new Error('التأجيل متاح للحجوزات المعتمدة فقط.'), { status: 409 });
+      if (!can(req.user.roles, 'orders.view.all') && order.sales_user_id !== req.user.id) {
+        throw Object.assign(new Error('هذا الحجز يخص موظف مبيعات آخر.'), { status: 403 });
+      }
+      const shift = (d) => { if (!d) return null; const x = new Date(d); const day = x.getDate(); x.setMonth(x.getMonth() + months); if (x.getDate() < day) x.setDate(0); return x; };
+      let newDue = null;
+      if (order.balance_due_date) {
+        newDue = shift(order.balance_due_date);
+        await c.query('UPDATE sales_orders SET balance_due_date=$1 WHERE id=$2', [newDue.toISOString().slice(0, 10), order.id]);
+      }
+      const plan = (await c.query('SELECT * FROM installment_plans WHERE order_id=$1', [order.id])).rows[0];
+      if (plan) {
+        const pending = (await c.query(`SELECT i.* FROM installments i WHERE i.plan_id=$1 AND i.status='pending' AND COALESCE((SELECT sum(p.amount) FROM payments p WHERE p.installment_id=i.id AND p.status='active'),0) < i.amount`, [plan.id])).rows;
+        for (const ins of pending) {
+          const nd = shift(ins.due_date);
+          await c.query('UPDATE installments SET due_date=$1 WHERE id=$2', [nd.toISOString().slice(0, 10), ins.id]);
+          if (!newDue || nd > newDue) newDue = nd;
+        }
+      }
+      if (!newDue) { newDue = shift(new Date()); await c.query('UPDATE sales_orders SET balance_due_date=$1 WHERE id=$2', [newDue.toISOString().slice(0, 10), order.id]); }
+      await c.query('UPDATE sales_orders SET postponed_until=$1, postpone_months=$2, postpone_reason=$3, postponed_at=now() WHERE id=$4', [newDue.toISOString().slice(0, 10), months, reason, order.id]);
+      await audit(req, 'order_postponed', 'sales_order', order.id, { months, reason, postponed_until: newDue.toISOString().slice(0, 10) }, c);
+    });
+  } catch (e) { return res.status(e.status || 500).render('error', { title: 'تعذر تأجيل الحجز', message: e.status ? e.message : 'لم تتغير السجلات.' }); }
+  res.redirect('/orders/' + orderId + '?postponed=1');
 });
 
 for(const layer of router.stack)for(const item of layer.route?.stack||[])if(item.handle.constructor.name==='AsyncFunction')item.handle=require('../lib/async-route')(item.handle);

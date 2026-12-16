@@ -14,7 +14,8 @@
       <td><%= Number(o.paid).toLocaleString('ar-EG') %></td>
       <td><% if (rem > 0) { %><span class="badge red"><%= rem.toLocaleString('ar-EG') %></span><% } else { %><span class="badge green">مسدد</span><% } %></td>
       <td><%= o.payment_type==='installments'?'تقسيط':'نقدي' %></td>
-      <td><span class="badge <%= o.status==='approved'?'green':o.status==='cancelled'?'red':'orange' %>"><%= L.orderStatus[o.status] %></span></td>
+      <td><span class="badge <%= o.status==='approved'?'green':o.status==='cancelled'?'red':'orange' %>"><%= L.orderStatus[o.status] %></span>
+        <% if (o.postponed_until) { %><br><span class="badge orange">مؤجل حتى <%= new Date(o.postponed_until).toLocaleDateString('ar-EG') %></span><% } %></td>
       <td class="muted"><%= o.sales_name || '—' %></td>
       <td class="muted"><%= new Date(o.created_at).toLocaleDateString('ar-EG') %></td>
       <td><a class="btn ghost sm" href="/orders/<%= o.id %>">فتح</a></td>
