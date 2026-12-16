@@ -32,7 +32,9 @@ const CAPS = {
     // تيم ليدر المبيعات بيشوف كل ليدز فريق المبيعات ويتابعها (طلب المستخدم ١٦ ديسمبر ٢٠٢٦: «خلي التيم ليدر يشوف باقى ليد السيلز ويشوف ايه الأخبار»)
     'dashboard.view', 'leads.view.all', 'leads.create', 'leads.edit', 'leads.assign', 'leads.monitor',
     'customers.view', 'groups.view', 'packages.view', 'courses.view',
-    'orders.create', 'orders.view.own', 'notifications.view', 'ai.use', 'commissions.view.own'
+    'orders.create', 'orders.view.own', 'notifications.view', 'ai.use', 'commissions.view.own',
+    // تيم ليدر بيشوف تارجت وتحقيق وتحصيل وعجز كل موظفي المبيعات (طلب المستخدم ١٦ ديسمبر ٢٠٢٦، بند ٥ و٧)
+    'commissions.view.all'
   , 'customers.note'],
   sales_staff: [
     'dashboard.view', 'leads.view.own', 'leads.create', 'leads.edit',

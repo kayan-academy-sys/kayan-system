@@ -147,7 +147,10 @@ router.get('/monitor', requireCap('leads.monitor'), async (req, res) => {
       count(l.id) FILTER (WHERE l.status NOT IN ('closed_lost',${WON_SQL})) AS active_leads,
       count(l.id) FILTER (WHERE l.status='new') AS new_leads,
       count(l.id) FILTER (WHERE l.next_follow_up_at IS NOT NULL AND l.next_follow_up_at < now() AND l.status IN (${ACTIVE_SQL})) AS overdue,
-      count(l.id) FILTER (WHERE l.status IN (${WON_SQL})) AS booked
+      count(l.id) FILTER (WHERE l.status IN (${WON_SQL})) AS booked,
+      (SELECT count(*) FROM lead_activities a WHERE a.user_id=u.id
+        AND a.created_at >= (current_date::timestamp AT TIME ZONE 'Africa/Cairo')) AS actions_today,
+      (SELECT max(a.created_at) FROM lead_activities a WHERE a.user_id=u.id) AS last_action_at
     FROM users u LEFT JOIN leads l ON l.assigned_to=u.id
     WHERE (u.role IN ('sales_staff','sales_team_leader') OR u.extra_roles && ARRAY['sales_staff','sales_team_leader']::text[]) AND u.active=TRUE
     GROUP BY u.id, u.name, u.role ORDER BY u.name`)).rows;

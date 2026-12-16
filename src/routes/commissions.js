@@ -146,7 +146,14 @@ leaderboard.get('/', async (req, res) => {
   }
   // الترتيب حسب نسبة تحقيق التارجت (اختيار محمد)، ثم الفواتير عند التعادل
   rows.sort((a, b) => b.pct - a.pct || b.invoiced - a.invoiced || a.name.localeCompare(b.name, 'ar'));
-  res.render('commissions/leaderboard', { title: 'ترتيب المبيعات', nav: 'leaderboard', rows, month: mkey });
+  const totals = rows.reduce((a, r) => {
+    a.target += Number(r.target) || 0; a.invoiced += Number(r.invoiced) || 0;
+    a.collected += Number(r.collected) || 0; a.amount += Number(r.amount) || 0;
+    return a;
+  }, { target: 0, invoiced: 0, collected: 0, amount: 0 });
+  totals.shortfall = Math.max(0, totals.target - totals.collected);
+  totals.pct = totals.target > 0 ? Math.round((totals.invoiced / totals.target) * 1000) / 10 : 0;
+  res.render('commissions/leaderboard', { title: 'ترتيب المبيعات', nav: 'leaderboard', rows, totals, month: mkey });
 });
 
 module.exports = { accounting, my, leaderboard };

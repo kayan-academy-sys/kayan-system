@@ -2,11 +2,13 @@
 <div class="card">
   <h2>أداء فريق المبيعات</h2>
   <table>
-    <tr><th>الموظف</th><th>الدور</th><th>عملاء نشطون</th><th>جدد</th><th>متابعات متأخرة</th><th>حجوزات</th></tr>
+    <tr><th>الموظف</th><th>الدور</th><th>أكشن النهاردة</th><th>آخر أكشن</th><th>عملاء نشطون</th><th>جدد</th><th>متابعات متأخرة</th><th>حجوزات</th></tr>
     <% staffStats.forEach(s => { %>
     <tr>
       <td><%= s.name %></td>
       <td><span class="badge <%= s.role==='sales_team_leader'?'orange':'teal' %>"><%= s.role==='sales_team_leader'?'تيم ليدر':'مبيعات' %></span></td>
+      <td><span class="badge <%= s.actions_today > 0 ? 'green' : 'red' %>"><%= s.actions_today %></span></td>
+      <td class="muted"><%= s.last_action_at ? new Date(s.last_action_at).toLocaleString('ar-EG') : '—' %></td>
       <td><%= s.active_leads %></td><td><%= s.new_leads %></td>
       <td><% if (s.overdue > 0) { %><span class="badge red"><%= s.overdue %></span><% } else { %>0<% } %></td>
       <td><span class="badge green"><%= s.booked %></span></td>

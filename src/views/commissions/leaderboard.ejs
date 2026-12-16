@@ -24,6 +24,7 @@
           <th>فواتير الشهر</th>
           <th>نسبة التحقيق</th>
           <th>التحصيل</th>
+          <th>العجز</th>
           <th>عمولة تقديرية</th>
         </tr>
     <% rows.forEach((r, i) => { %>
@@ -35,13 +36,24 @@
           <td><%= Number(r.invoiced).toLocaleString('ar-EG') %></td>
           <td><span class="badge <%= r.pct >= 100 ? 'green' : (r.pct >= 80 ? 'teal' : 'orange') %>"><%= r.pct.toLocaleString('ar-EG') %>٪</span></td>
           <td><%= Number(r.collected).toLocaleString('ar-EG') %></td>
+          <td><% const sh = Math.max(0, Number(r.target) - Number(r.collected)); %><span class="badge <%= sh > 0 ? 'red' : 'green' %>"><%= Number(sh).toLocaleString('ar-EG') %></span></td>
           <td>
             <%= Number(r.amount).toLocaleString('ar-EG') %>
             <% if (!r.eligible) { %><span class="badge red">غير مستحق</span><% } %>
           </td>
         </tr>
         <% }) %>
+        <tr style="background:#eef6f6;font-weight:700">
+          <td colspan="3">إجمالي الفريق</td>
+          <td><%= Number(totals.target).toLocaleString('ar-EG') %></td>
+          <td><%= Number(totals.invoiced).toLocaleString('ar-EG') %></td>
+          <td><%= Number(totals.pct).toLocaleString('ar-EG') %>٪</td>
+          <td><%= Number(totals.collected).toLocaleString('ar-EG') %></td>
+          <td><span class="badge red"><%= Number(totals.shortfall).toLocaleString('ar-EG') %></span></td>
+          <td><%= Number(totals.amount).toLocaleString('ar-EG') %></td>
+        </tr>
     </table>
+    <p class="muted mt">العجز = التارجت ناقص التحصيل الفعلي للشهر (ما بيقلش عن صفر). إجمالي الفريق للتيم ليدر والمدير.</p>
   <% } %>
 </div>
 <%- include('../partials/bottom') %>
