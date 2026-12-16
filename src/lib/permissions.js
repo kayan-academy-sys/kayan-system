@@ -46,12 +46,15 @@ const CAPS = {
     'installments.view', 'installments.manage', 'expenses.view', 'expenses.create', 'expenses.void',
     'expense_types.manage', 'accounts.view', 'accounts.manage', 'transfers.create', 'transfers.view', 'transfers.void',
     'closings.manage', 'orders.view.all', 'orders.cancel', 'commissions.view.all', 'commissions.manage', 'commissions.execute',
-    'reports.finance', 'reports.export', 'notifications.view', 'ai.use'
+    'reports.finance', 'reports.export', 'notifications.view', 'ai.use',
+    // أي دور غير بيعي بيكتب ملاحظة على العميل وتوصل إشعار للسيلز المسؤول (طلب المستخدم ١٦ ديسمبر ٢٠٢٦)
+    'customers.view', 'customers.note'
   ],
   accounting_staff: [
     'dashboard.view', 'payments.view', 'payments.create', 'installments.view',
     'expenses.view', 'expenses.create', 'accounts.view', 'transfers.view',
-    'orders.view.all', 'reports.finance', 'notifications.view', 'ai.use', 'commissions.view.all', 'commissions.manage'
+    'orders.view.all', 'reports.finance', 'notifications.view', 'ai.use', 'commissions.view.all', 'commissions.manage',
+    'customers.view', 'customers.note'
   ],
   reception: [
     // الريسبشن بيشوف الليدز والعملاء وبيضيف ملاحظة على العميل (طلب المستخدم ١٦ ديسمبر ٢٠٢٦) — من غير أي صلاحية على الفلوس أو الإسناد أو التقارير المالية
@@ -73,7 +76,7 @@ const CAPS = {
     'dashboard.view', 'courses.manage', 'trainers.manage', 'groups.manage', 'sessions.manage',
     'packages.manage', 'attendance.view', 'reception.view', 'reports.sales',
     'notifications.view', 'ai.use'
-  , 'customers.note']
+  , 'customers.view', 'customers.note']
 };
 
 // استثناءات صريحة: المشرف العام عنده '*' لكن النسخ الاحتياطي (الخادم والنسخة المحلية) لمدير النظام فقط.
