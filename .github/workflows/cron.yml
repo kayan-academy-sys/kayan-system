@@ -1,33 +1,36 @@
-# مشغّل مهام الأتمتة: ينادي /api/cron/run كل 15 دقيقة حتى لو كانت خدمة Render نائمة.
-# يعمل على GitHub Actions المجانية (المستودع عام). السرّ يُخزن في Settings > Secrets > CRON_SECRET.
 name: kayan-cron
 
 on:
   schedule:
-    # نافذة التشغيل 08:30–22:30 بتوقيت القاهرة (UTC+2 شتاءً؛ تتحرك ساعة مع التوقيت الصيفي)
-    - cron: '30,45 6 * * *'    # 08:30 و08:45 القاهرة
-    - cron: '*/15 7-19 * * *'  # 09:00–21:45 القاهرة
-    - cron: '0,15,30 20 * * *' # 22:00–22:30 القاهرة
-  workflow_dispatch:   # تشغيل يدوي للاختبار
+    - cron: '30,45 6 * * *'
+    - cron: '*/15 7-19 * * *'
+    - cron: '0,15,30 20 * * *'
+  workflow_dispatch:
 
 jobs:
   run-automation:
     runs-on: ubuntu-latest
     steps:
+      - name: Wake the service (free plan spins down when idle)
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 "https://kayan-system.onrender.com/health" || true)
+            echo "wake attempt $i -> $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 15
+          done
+          echo "service did not wake in time"
+          exit 1
+
       - name: Call automation endpoint
         run: |
-          code=$(curl -s -o /tmp/cron-body.json -w '%{http_code}' --max-time 90 -X POST \
-            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
-            "https://kayan-system.onrender.com/api/cron/run")
-          echo "HTTP $code"
-          cat /tmp/cron-body.json
-          # أول نداء بعد إيقاظ الخدمة قد يرجع 502/504 بينما تستيقظ؛ أعد المحاولة مرة واحدة
-          if [ "$code" != "200" ]; then
-            sleep 30
-            code=$(curl -s -o /tmp/cron-body2.json -w '%{http_code}' --max-time 90 -X POST \
+          for i in 1 2 3; do
+            code=$(curl -s -o /tmp/cron-body.json -w '%{http_code}' --max-time 180 -X POST \
               -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
-              "https://kayan-system.onrender.com/api/cron/run")
-            echo "retry HTTP $code"
-            cat /tmp/cron-body2.json
-          fi
-          [ "$code" = "200" ]
+              "https://kayan-system.onrender.com/api/cron/run" || true)
+            echo "attempt $i -> HTTP $code"
+            cat /tmp/cron-body.json 2>/dev/null || true
+            [ "$code" = "200" ] && exit 0
+            sleep 25
+          done
+          exit 1
