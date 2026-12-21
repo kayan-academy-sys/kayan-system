@@ -92,11 +92,11 @@ async function installmentAlerts() {
       JOIN customers cu ON cu.id=o.customer_id
       WHERE i.status='pending' AND i.due_date <= current_date + 1
         AND (SELECT COALESCE(sum(pay.amount),0) FROM payments pay WHERE pay.installment_id=i.id AND pay.status='active') < i.amount
-        AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.type='installment_due' AND n.link=('/accounting/installments') AND n.created_at::date=current_date AND n.body LIKE '%' || cu.name || '%')`);
+        AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.type='installment_due' AND n.link=('/accounting/installments#i' || i.id) AND n.created_at::date=current_date)`);
     let count = 0;
     for (const r of rows) {
       const {rows:us}=await q("SELECT id FROM users WHERE active=TRUE AND (role IN ('accounting_manager','accounting_staff','follow_up','general_supervisor') OR extra_roles && ARRAY['accounting_manager','accounting_staff','follow_up','general_supervisor']::text[])");
-      for(const u of us){await notify(u.id,'installment_due',r.overdue?'قسط متأخر':'قسط مستحق قريبًا',`${r.customer_name}: قسط بقيمة ${r.amount} ج.م`, '/accounting/installments');count++;}
+      for(const u of us){await notify(u.id,'installment_due',r.overdue?'قسط متأخر':'قسط مستحق قريبًا',`${r.customer_name}: قسط بقيمة ${r.amount} ج.م`, '/accounting/installments#i'+r.id);count++;}
 
     }
     return { alerts: count };
@@ -222,10 +222,23 @@ async function collectionIssueEvents() {
 
 const JOBS = { daily_lead_distribution: dailyLeadDistribution, followup_reminders: followupReminders, reassign_stale_leads: reassignStaleLeads, installment_alerts: installmentAlerts, group_fullness: groupFullnessAlerts, group_completion_events: groupCompletionEvents, attendance_gap_events: attendanceGapEvents, collection_issue_events: collectionIssueEvents };
 
+// قفل تشغيل واحد: يمنع تشغيلين متزامنين (إعادة محاولة من الـcron أو الجدول الداخلي)
+// من تكرار نفس الشغل. القفل على مستوى الجلسة، فلو العملية ماتت بيتفك لوحده.
 async function runAll() {
-  const results = {};
-  for (const [name, fn] of Object.entries(JOBS)) results[name] = await fn();
-  return results;
+  const client = await pool.connect();
+  try {
+    const { rows } = await client.query('SELECT pg_try_advisory_lock(170133, 7) AS ok');
+    if (!rows[0].ok) return { skipped: 'already_running' };
+    try {
+      const results = {};
+      for (const [name, fn] of Object.entries(JOBS)) results[name] = await fn();
+      return results;
+    } finally {
+      await client.query('SELECT pg_advisory_unlock(170133, 7)');
+    }
+  } finally {
+    client.release();
+  }
 }
 
 // تشغيل كسول: على استضافة تنام، أول طلب بعد 4 م (أي دخول أو فتح صفحة أو سحب شيت) يشغّل التوزيع اليومي.
