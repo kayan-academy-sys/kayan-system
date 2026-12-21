@@ -1,6 +1,8 @@
 name: proof-automation-lock
 on:
   workflow_dispatch:
+  push:
+    branches: [ test/automation-lock ]
 
 permissions:
   contents: read
