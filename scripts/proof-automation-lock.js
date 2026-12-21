@@ -32,9 +32,12 @@ function summarize(r) {
   const pid = (await holder.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
   const blocked = await runAll();
   check(blocked && blocked.skipped === 'already_running', 'while a session holds the lock: run is skipped', summarize(blocked));
-  await holder.release();
-  await pool.query('SELECT pg_terminate_backend($1)', [pid]); // موت مفاجئ للجلسة الماسكة
-  await new Promise(r => setTimeout(r, 300));
+  const killer = await pool.connect(); // جلسة تانية تنهي الجلسة الماسكة (موت مفاجئ للعملية)
+  await killer.query('SELECT pg_terminate_backend($1)', [pid]);
+  killer.release();
+  try { await holder.query('SELECT 1'); } catch (_) { /* الجلسة الماسكة ماتت زي ما هو متوقع */ }
+  holder.release(true);
+  await new Promise(r => setTimeout(r, 500));
   const afterCrash = await runAll();
   check(afterCrash && !afterCrash.skipped && Object.keys(afterCrash).length === 8, 'after the lock holder dies: next run proceeds (no stuck lock)', summarize(afterCrash));
 
