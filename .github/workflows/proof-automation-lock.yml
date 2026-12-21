@@ -1,0 +1,38 @@
+name: proof-automation-lock
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    env:
+      PGCONNECT_TIMEOUT: "20"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PostgreSQL 18 (apt, no Docker Hub)
+        run: |
+          set -euo pipefail
+          sudo sh -c 'echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/pgdg.gpg
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-18
+          sudo pg_ctlcluster 18 main start
+          for i in $(seq 1 20); do pg_isready -h localhost -p 5432 -U postgres && break || sleep 2; done
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER USER postgres PASSWORD 'prooftest';"
+          sudo -u postgres createdb kayan_proof
+
+      - name: Install deps and migrate
+        env:
+          DATABASE_URL: postgres://postgres:prooftest@localhost:5432/kayan_proof
+        run: |
+          npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+          npm run migrate
+
+      - name: Prove the run lock
+        env:
+          DATABASE_URL: postgres://postgres:prooftest@localhost:5432/kayan_proof
+        run: node scripts/proof-automation-lock.js
