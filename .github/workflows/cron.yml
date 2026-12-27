@@ -14,7 +14,7 @@ jobs:
       - name: Wake the service (free plan spins down when idle)
         run: |
           for i in 1 2 3; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 "https://kayan-system.onrender.com/health" || true)
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 "https://beautiful-creation-production-6e13b209.up.railway.app/health" || true)
             echo "wake attempt $i -> $code"
             [ "$code" = "200" ] && exit 0
             sleep 15
@@ -27,7 +27,7 @@ jobs:
           for i in 1 2 3; do
             code=$(curl -s -o /tmp/cron-body.json -w '%{http_code}' --max-time 180 -X POST \
               -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
-              "https://kayan-system.onrender.com/api/cron/run" || true)
+              "https://beautiful-creation-production-6e13b209.up.railway.app/api/cron/run" || true)
             echo "attempt $i -> HTTP $code"
             cat /tmp/cron-body.json 2>/dev/null || true
             [ "$code" = "200" ] && exit 0
