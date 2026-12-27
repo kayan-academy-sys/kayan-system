@@ -170,6 +170,22 @@ router.post('/', requireCap('orders.create'), async (req, res) => {
           const due = sentDates.length ? sentDates[i - 1] : addMonthsClamped(firstDue, i - 1);
           await c.query('INSERT INTO installments (plan_id, seq, amount, due_date, original_due_date) VALUES ($1,$2,$3,$4,$4)', [plan.rows[0].id, i, each, due]);
         }
+        // المقدم المحصّل: كان بيتسجل على الخطة بس من غير دفعة، فمكانش يظهر في المدفوع
+        // ولا يدخل الخزينة. دلوقتي بيتسجل دفعة حقيقية زي الديبوزيت بالظبط.
+        if (down > 0) {
+          const downMethod = String(req.body.down_method || 'cash').trim();
+          if (!['cash','bank_transfer','instapay','wallet'].includes(downMethod)) throw Object.assign(new Error('طريقة دفع المقدم غير صالحة.'), { status: 400 });
+          let downAccount = parseInt(req.body.down_account_id, 10);
+          if (!Number.isFinite(downAccount)) {
+            const first = (await c.query('SELECT id FROM financial_accounts WHERE active=true ORDER BY id LIMIT 1')).rows[0];
+            downAccount = first ? first.id : NaN;
+          }
+          if (!Number.isFinite(downAccount)) throw Object.assign(new Error('مفيش حساب نشط لتسجيل المقدم.'), { status: 400 });
+          const acc = (await c.query('SELECT id FROM financial_accounts WHERE id=$1 AND active=true FOR SHARE', [downAccount])).rows[0];
+          if (!acc) throw Object.assign(new Error('الحساب المستلم للمقدم غير متاح.'), { status: 400 });
+          await c.query(`INSERT INTO payments (order_id, amount, method, account_id, received_by, notes) VALUES ($1,$2,$3,$4,$5,$6)`,
+            [orderId, down, downMethod, downAccount, req.user.id, 'مقدم خطة تقسيط']);
+        }
       }
 
       // تحديث حالة الفرصة إلى حجز — حتى لو الحجز اتعمل من غير lead_id، بنربطه بفرصة العميل المفتوحة
